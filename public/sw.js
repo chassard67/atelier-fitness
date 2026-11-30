@@ -1,7 +1,7 @@
 // Service worker : reçoit les fichiers partagés depuis Android et garde l'appli utilisable hors ligne.
 import { addPending } from './js/pending.js';
 
-const CACHE = 'mon-sport-v1';
+const CACHE = 'atelier-fitness-v2';
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest', '/icons/icon-192.png',
   '/js/app.js', '/js/api.js', '/js/pending.js', '/js/activity.js', '/js/stats.js',

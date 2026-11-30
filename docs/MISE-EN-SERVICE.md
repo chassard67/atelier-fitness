@@ -1,4 +1,4 @@
-# Mise en service — Mon sport
+# Mise en service — Atelier Fitness
 
 Le code est sur GitHub (`chassard67/atelier-fitness`). Chaque envoi sur la branche `main` lance les tests puis, s'ils passent, met l'appli en ligne sur Cloudflare (Worker `atelier-fitness`). La base D1 `atelier-fitness` et le stockage R2 `atelier-fitness` existent déjà, avec leurs tables.
 
@@ -38,9 +38,9 @@ Vérification : dans une fenêtre de navigation privée, ouvre `https://atelier-
 
 1. **Activer la lecture Bluetooth** : ouvre `chrome://flags/#enable-experimental-web-platform-features`, passe sur **Enabled**, touche **Relaunch**.
 2. **Test balance** (étape décisive) : ouvre `https://atelier-fitness.<ton-sous-domaine>.workers.dev/scale-test.html`, touche **Scanner**, pèse-toi pieds nus puis en chaussettes, touche **Copier tout** et envoie-moi le texte avec le poids affiché par la balance à chaque fois. Si rien n'apparaît, essaie **Scanner par nom**.
-3. **Installer l'appli** : ouvre l'adresse de l'appli, connecte-toi (code reçu par e-mail), menu ⋮ → **Installer l'application**. L'icône « Mon sport » apparaît.
+3. **Installer l'appli** : ouvre l'adresse de l'appli, connecte-toi (code reçu par e-mail), menu ⋮ → **Installer l'application**. L'icône « Atelier Fitness » apparaît.
 4. **Réglages** : taille, date de naissance, sexe, objectifs → Enregistrer.
-5. **Partager une séance** : Gadgetbridge → Activités sportives → une séance → Partager → **fichier FIT** → **Mon sport** → écran Import → **Importer**. Fais-le pour une sortie avec GPS et une séance sans GPS, et envoie-moi aussi ces deux fichiers (avec distance, durée et FC moyenne affichées par Gadgetbridge).
+5. **Partager une séance** : Gadgetbridge → Activités sportives → une séance → Partager → **fichier FIT** → **Atelier Fitness** → écran Import → **Importer**. Fais-le pour une sortie avec GPS et une séance sans GPS, et envoie-moi aussi ces deux fichiers (avec distance, durée et FC moyenne affichées par Gadgetbridge).
 6. **Peser** : onglet Peser → **Peser** → monte sur la balance → Enregistrer.
 
 ## Si quelque chose ne marche pas
@@ -51,5 +51,5 @@ Vérification : dans une fenêtre de navigation privée, ouvre `https://atelier-
 | Balance non détectée | Bluetooth et localisation du téléphone activés ? Réessaie « recherche par nom ». Sinon utilise la saisie manuelle et préviens-moi. |
 | « Composition indisponible » | Pèse-toi pieds nus et secs. |
 | « Session expirée » | Recharge la page pour te reconnecter à Access. |
-| « Mon sport » absent du menu Partager | L'appli n'est pas installée (4.3), ou ouvre-la une fois puis réessaie. |
+| « Atelier Fitness » absent du menu Partager | L'appli n'est pas installée (4.3), ou ouvre-la une fois puis réessaie. |
 | Partage sans réseau | Le fichier reste dans l'écran Import, il partira quand tu touches Importer avec du réseau. |

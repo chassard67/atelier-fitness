@@ -23,7 +23,7 @@ export async function render(view) {
 
   view.innerHTML = `
     <h2>Fichiers reçus</h2>
-    ${items.length ? items.join('') : '<p class="muted">Rien en attente. Dans Gadgetbridge, ouvre une séance → Partager → « fichier FIT » → Mon sport.</p>'}
+    ${items.length ? items.join('') : '<p class="muted">Rien en attente. Dans Gadgetbridge, ouvre une séance → Partager → « fichier FIT » → Atelier Fitness.</p>'}
     <div class="actions">
       ${items.length ? '<button id="go">Importer</button>' : ''}
       <label class="btn" style="margin:0;color:#fff">Choisir des fichiers<input id="pick" type="file" accept=".fit,.gpx" multiple hidden></label>
