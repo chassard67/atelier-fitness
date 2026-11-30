@@ -1,0 +1,71 @@
+// Client de l'API du Worker + traitement de la file d'attente hors ligne.
+import { addPending, listPending, removePending, markAttempt } from './pending.js';
+import { parseActivityFile, UnsupportedFileError } from './activity.js';
+
+export { addPending, listPending, removePending };
+
+export class ApiError extends Error {
+  constructor(status, message) { super(message); this.name = 'ApiError'; this.status = status; }
+}
+
+async function request(method, path, body) {
+  const init = { method, credentials: 'same-origin' };
+  if (body instanceof FormData) init.body = body;
+  else if (body !== undefined) { init.body = JSON.stringify(body); init.headers = { 'content-type': 'application/json' }; }
+  const res = await fetch(path, init);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, data.message ?? data.error ?? res.statusText);
+  return { status: res.status, data };
+}
+
+export async function uploadActivity(parsed, rawFile) {
+  const fd = new FormData();
+  fd.set('summary', JSON.stringify(parsed.summary));
+  fd.set('splits', JSON.stringify(parsed.splits));
+  fd.set('track', JSON.stringify({ points: parsed.track, hrSamples: parsed.hrSamples }));
+  fd.set('raw', rawFile);
+  const { status, data } = await request('POST', '/api/activities', fd);
+  return status === 201 ? { status: 'created', id: data.id } : { status: 'duplicate', id: data.id };
+}
+
+export async function saveWeight(w) {
+  const { status } = await request('POST', '/api/weights', w);
+  return status === 201 ? 'created' : 'duplicate';
+}
+
+export const getActivities = async () => (await request('GET', '/api/activities')).data;
+export const getActivity = async (id) => (await request('GET', `/api/activities/${encodeURIComponent(id)}`)).data;
+export const getWeights = async () => (await request('GET', '/api/weights')).data;
+export const getSettings = async () => (await request('GET', '/api/settings')).data;
+export const putSettings = async (patch) => (await request('PUT', '/api/settings', patch)).data;
+
+// Rejet définitif : fichier illisible, ou refus du serveur hors session expirée.
+const isRejection = (e) => e instanceof UnsupportedFileError
+  || (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 403);
+
+// onlyRetries : ne renvoie que les fichiers dont un envoi a déjà échoué (reprise automatique) ;
+// les nouveaux attendent que Nicolas valide l'aperçu.
+export async function flushPending(parse = parseActivityFile, upload = uploadActivity, { onlyRetries = false } = {}) {
+  const report = { sent: 0, duplicates: 0, failed: 0, rejected: 0, messages: [] };
+  for (const p of await listPending()) {
+    if (onlyRetries && !p.attempts) continue;
+    try {
+      const parsed = await parse(p.name, p.bytes);
+      const res = await upload(parsed, new File([p.bytes], p.name));
+      if (res.status === 'duplicate') { report.duplicates++; report.messages.push(`${p.name} : déjà importée.`); }
+      else { report.sent++; report.messages.push(`${p.name} : importée.`); }
+      await removePending(p.id);
+    } catch (e) {
+      if (isRejection(e)) {
+        report.rejected++;
+        report.messages.push(`${p.name} : ${e.message}`);
+        await removePending(p.id);
+      } else {
+        report.failed++;
+        await markAttempt(p.id);
+        report.messages.push(`${p.name} : envoi impossible pour l'instant (${e.message}), nouvel essai plus tard.`);
+      }
+    }
+  }
+  return report;
+}
