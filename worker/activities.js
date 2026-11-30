@@ -1,0 +1,67 @@
+import { json, badRequest, notFound, isNum, optNum } from './http.js';
+
+const DUP_WINDOW_MS = 60_000;
+const SPORTS = ['running', 'cycling', 'walking', 'other'];
+
+function validSummary(s) {
+  return s && SPORTS.includes(s.sport) && isNum(s.startTs) && isNum(s.durationS) && s.durationS >= 0
+    && isNum(s.distanceM) && s.distanceM >= 0
+    && ['ascentM', 'avgHr', 'maxHr', 'best5kS', 'best10kS', 'best21kS'].every((k) => optNum(s[k]));
+}
+
+const toApi = (r) => ({
+  id: r.id, sport: r.sport, startTs: r.start_ts, durationS: r.duration_s, distanceM: r.distance_m,
+  ascentM: r.ascent_m, avgHr: r.avg_hr, maxHr: r.max_hr,
+  best5kS: r.best5k_s, best10kS: r.best10k_s, best21kS: r.best21k_s,
+  source: r.source, stravaStatus: r.strava_status, stravaId: r.strava_id, createdAt: r.created_at,
+});
+
+const parseJson = (v) => { try { return JSON.parse(v); } catch { return undefined; } };
+
+export async function createActivity(request, env) {
+  let form;
+  try { form = await request.formData(); } catch { return badRequest('multipart attendu'); }
+  const s = parseJson(form.get('summary'));
+  const splits = parseJson(form.get('splits') ?? '[]');
+  const track = parseJson(form.get('track') ?? '{"points":[],"hrSamples":[]}');
+  const raw = form.get('raw');
+  if (!validSummary(s)) return badRequest('résumé de séance invalide');
+  if (!Array.isArray(splits) || !track || typeof track !== 'object') return badRequest('tours ou tracé invalides');
+
+  const dup = await env.DB.prepare(
+    'SELECT id FROM activities WHERE sport = ? AND start_ts BETWEEN ? AND ? LIMIT 1',
+  ).bind(s.sport, s.startTs - DUP_WINDOW_MS, s.startTs + DUP_WINDOW_MS).first();
+  if (dup) return json({ status: 'duplicate', id: dup.id });
+
+  const id = crypto.randomUUID();
+  let rawKey = null;
+  if (raw && typeof raw === 'object' && 'arrayBuffer' in raw) {
+    const ext = String(raw.name ?? '').toLowerCase().endsWith('.gpx') ? 'gpx' : 'fit';
+    rawKey = `raw/${id}.${ext}`;
+    await env.FILES.put(rawKey, await raw.arrayBuffer());
+  }
+  const trackKey = `tracks/${id}.json`;
+  await env.FILES.put(trackKey, JSON.stringify({ points: track.points ?? [], hrSamples: track.hrSamples ?? [] }));
+
+  await env.DB.prepare(`INSERT INTO activities
+    (id, sport, start_ts, duration_s, distance_m, ascent_m, avg_hr, max_hr, best5k_s, best10k_s, best21k_s,
+     splits_json, raw_key, track_key, source, strava_status, strava_id, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'share', NULL, NULL, ?)`)
+    .bind(id, s.sport, s.startTs, s.durationS, s.distanceM, s.ascentM ?? null, s.avgHr ?? null, s.maxHr ?? null,
+      s.best5kS ?? null, s.best10kS ?? null, s.best21kS ?? null, JSON.stringify(splits), rawKey, trackKey, Date.now())
+    .run();
+  return json({ id }, 201);
+}
+
+export async function listActivities(env) {
+  const { results } = await env.DB.prepare('SELECT * FROM activities ORDER BY start_ts DESC').all();
+  return json(results.map(toApi));
+}
+
+export async function getActivity(env, id) {
+  const row = await env.DB.prepare('SELECT * FROM activities WHERE id = ?').bind(id).first();
+  if (!row) return notFound();
+  const obj = row.track_key ? await env.FILES.get(row.track_key) : null;
+  const track = obj ? await obj.json() : { points: [], hrSamples: [] };
+  return json({ ...toApi(row), splits: JSON.parse(row.splits_json ?? '[]'), track });
+}

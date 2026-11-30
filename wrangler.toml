@@ -7,3 +7,17 @@ compatibility_flags = ["nodejs_compat"]
 directory = "public"
 not_found_handling = "single-page-application"
 run_worker_first = ["/api/*"]
+
+[vars]
+ACCESS_TEAM = "A_REMPLIR"   # sous-domaine Zero Trust : <team>.cloudflareaccess.com
+ACCESS_AUD = "A_REMPLIR"    # « Application Audience (AUD) Tag » de l'appli Access
+
+[[d1_databases]]
+binding = "DB"
+database_name = "appli-fitness"
+database_id = "00000000-0000-0000-0000-000000000000"  # remplacé après `wrangler d1 create`
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "appli-fitness"
