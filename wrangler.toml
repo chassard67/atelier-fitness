@@ -1,7 +1,9 @@
-name = "appli-fitness"
+name = "atelier-fitness"
 main = "worker/index.js"
 compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
+workers_dev = true      # adresse atelier-fitness.<compte>.workers.dev, protégée par Access
+preview_urls = false    # pas d'adresse de prévisualisation qui contournerait Access
 
 [assets]
 directory = "public"
@@ -14,10 +16,10 @@ ACCESS_AUD = "A_REMPLIR"    # « Application Audience (AUD) Tag » de l'appli Ac
 
 [[d1_databases]]
 binding = "DB"
-database_name = "appli-fitness"
-database_id = "00000000-0000-0000-0000-000000000000"  # remplacé après `wrangler d1 create`
+database_name = "atelier-fitness"
+database_id = "44d72550-409a-49fc-9804-0c121ca2856d"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
 binding = "FILES"
-bucket_name = "appli-fitness"
+bucket_name = "atelier-fitness"
