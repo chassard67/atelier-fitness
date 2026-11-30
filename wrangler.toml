@@ -1,0 +1,25 @@
+name = "atelier-fitness"
+main = "worker/index.js"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true      # adresse atelier-fitness.<compte>.workers.dev, protégée par Access
+preview_urls = false    # pas d'adresse de prévisualisation qui contournerait Access
+
+[assets]
+directory = "public"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[vars]
+ACCESS_TEAM = "A_REMPLIR"   # sous-domaine Zero Trust : <team>.cloudflareaccess.com
+ACCESS_AUD = "A_REMPLIR"    # « Application Audience (AUD) Tag » de l'appli Access
+
+[[d1_databases]]
+binding = "DB"
+database_name = "atelier-fitness"
+database_id = "44d72550-409a-49fc-9804-0c121ca2856d"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "atelier-fitness"

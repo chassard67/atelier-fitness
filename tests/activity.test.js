@@ -1,0 +1,109 @@
+import { describe, test, expect } from 'vitest';
+import { parseActivityFile, bestEffort, UnsupportedFileError } from '../public/js/activity.js';
+import { buildFit, steadyRun } from './fitBuilder.js';
+import { hasFixture, loadFixture } from './helpers.js';
+
+const enc = (s) => new TextEncoder().encode(s).buffer;
+
+describe('parseActivityFile — FIT', () => {
+  test('FIT avec GPS : résumé, tracé, tours au km', async () => {
+    const a = await parseActivityFile('course.fit', buildFit({ points: steadyRun({ km: 3.5 }) }));
+    expect(a.format).toBe('fit');
+    expect(a.summary.sport).toBe('running');
+    expect(a.summary.startTs).toBe(Date.parse('2026-11-29T09:00:00Z'));
+    expect(a.summary.distanceM).toBeCloseTo(3500, 0);
+    expect(a.summary.durationS).toBeCloseTo(1155, 0);
+    expect(a.summary.ascentM).toBe(85);
+    expect(a.summary.avgHr).toBeGreaterThan(149);
+    expect(a.summary.maxHr).toBe(152);
+    expect(a.track.length).toBeGreaterThan(100);
+    expect(a.track[0][0]).toBeCloseTo(48.69, 4);
+    expect(a.splits).toHaveLength(3);
+    expect(a.splits[0].durationS).toBeCloseTo(330, -1);
+    expect(a.hrSamples.length).toBe(a.track.length);
+    expect(a.summary.best5kS).toBeNull();
+  });
+
+  test('FIT sans GPS : importé sans tracé, avec distance, FC et tours', async () => {
+    const a = await parseActivityFile('tapis.fit', buildFit({ points: steadyRun({ km: 2.2, gps: false }) }));
+    expect(a.track).toEqual([]);
+    expect(a.summary.distanceM).toBeCloseTo(2200, 0);
+    expect(a.summary.avgHr).not.toBeNull();
+    expect(a.hrSamples.length).toBeGreaterThan(10);
+    expect(a.splits).toHaveLength(2);
+  });
+
+  test('sport FIT inconnu → other ; randonnée → walking', async () => {
+    const pts = steadyRun({ km: 1.2 });
+    expect((await parseActivityFile('a.fit', buildFit({ sport: 'rowing', points: pts }))).summary.sport).toBe('other');
+    expect((await parseActivityFile('b.fit', buildFit({ sport: 'hiking', points: pts }))).summary.sport).toBe('walking');
+  });
+
+  test('meilleur 5 km calculé sur une course de 6 km', async () => {
+    const a = await parseActivityFile('6k.fit', buildFit({ points: steadyRun({ km: 6, pace: 300 }) }));
+    expect(a.summary.best5kS).toBeCloseTo(1500, -1);
+    expect(a.summary.best10kS).toBeNull();
+  });
+
+  test('rejette un FIT corrompu', async () => {
+    const junk = Uint8Array.from({ length: 64 }, (_, i) => (i * 37) % 256).buffer;
+    await expect(parseActivityFile('x.fit', junk)).rejects.toThrow(UnsupportedFileError);
+  });
+});
+
+describe('parseActivityFile — GPX', () => {
+  const gpx = `<?xml version="1.0"?><gpx xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1">
+  <trk><type>running</type><trkseg>
+  <trkpt lat="48.6900" lon="7.8800"><ele>130</ele><time>2026-11-29T09:00:00Z</time><extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>140</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions></trkpt>
+  <trkpt lat="48.6990" lon="7.8800"><ele>135</ele><time>2026-11-29T09:05:00Z</time><extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>150</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions></trkpt>
+  <trkpt lat="48.7080" lon="7.8800"><ele>132</ele><time>2026-11-29T09:10:00Z</time><extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>160</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions></trkpt>
+  </trkseg></trk></gpx>`;
+
+  test('GPX : distance haversine, durée, D+, FC', async () => {
+    const a = await parseActivityFile('sortie.gpx', enc(gpx));
+    expect(a.format).toBe('gpx');
+    expect(a.summary.sport).toBe('running');
+    expect(a.summary.distanceM).toBeCloseTo(2001, -1);
+    expect(a.summary.durationS).toBe(600);
+    expect(a.summary.ascentM).toBe(5);
+    expect(a.summary.avgHr).toBe(150);
+    expect(a.summary.maxHr).toBe(160);
+    expect(a.track).toHaveLength(3);
+    expect(a.splits).toHaveLength(2);
+  });
+
+  test('GPX sans point → erreur', async () => {
+    await expect(parseActivityFile('vide.gpx', enc('<gpx></gpx>'))).rejects.toThrow(UnsupportedFileError);
+  });
+});
+
+test('rejette un fichier inconnu', async () => {
+  await expect(parseActivityFile('photo.jpg', new ArrayBuffer(8))).rejects.toThrow(UnsupportedFileError);
+});
+
+describe('bestEffort', () => {
+  test('5 km rapides au milieu d\'une course de 6 km', () => {
+    // 0,5 km à 6:00, 5 km à 5:00, 0,5 km à 6:00 ; un point tous les 50 m
+    const track = []; let t = 0;
+    for (let d = 0; d <= 6000; d += 50) {
+      track.push([null, null, t, null, d]);
+      t += d < 500 || d >= 5500 ? 18 : 15;
+    }
+    expect(bestEffort(track, 5000)).toBeCloseTo(1500, 0);
+  });
+  test('trop court → null', () => {
+    expect(bestEffort([[null, null, 0, null, 0], [null, null, 600, null, 2000]], 5000)).toBeNull();
+  });
+});
+
+describe.skipIf(!hasFixture('avec-gps.fit'))('fixtures Gadgetbridge réelles', () => {
+  test('avec-gps.fit se lit avec un tracé', async () => {
+    const a = await parseActivityFile('avec-gps.fit', loadFixture('avec-gps.fit'));
+    expect(a.track.length).toBeGreaterThan(10);
+    expect(a.summary.distanceM).toBeGreaterThan(0);
+  });
+  test.skipIf(!hasFixture('sans-gps.fit'))('sans-gps.fit se lit sans tracé', async () => {
+    const a = await parseActivityFile('sans-gps.fit', loadFixture('sans-gps.fit'));
+    expect(a.track).toEqual([]);
+  });
+});
