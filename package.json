@@ -1,0 +1,25 @@
+{
+  "name": "appli-fitness",
+  "version": "1.0.0",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:worker": "vitest run -c worker/vitest.config.js",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@garmin/fitsdk": "^21.222.0",
+    "jose": "^6.2.19"
+  },
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.10.1",
+    "fake-indexeddb": "^6.2.8",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.169.1"
+  }
+}

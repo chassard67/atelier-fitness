@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test balance Mi Body</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 16px; background: #f6f7f9; color: #1d2329; }
+  h1 { font-size: 1.3rem; }
+  button { font-size: 1rem; padding: 12px 16px; margin: 4px 4px 4px 0; border: 0; border-radius: 8px; background: #1f6feb; color: #fff; }
+  button.secondary { background: #57606a; }
+  #status { margin: 12px 0; padding: 10px; border-radius: 8px; background: #fff; }
+  #live { font-size: 2.4rem; font-weight: 700; margin: 8px 0; }
+  pre { background: #fff; padding: 8px; border-radius: 8px; font-size: .75rem; white-space: pre-wrap; word-break: break-all; max-height: 50vh; overflow: auto; }
+</style>
+</head>
+<body>
+<h1>Test balance Mi Body Composition</h1>
+<p>1. Touche « Scanner ». 2. Monte sur la balance pieds nus, attends que le poids clignote puis se fige. 3. Recommence en chaussettes. 4. Touche « Copier tout » et envoie le texte.</p>
+<button id="scan">Scanner</button>
+<button id="scanName" class="secondary" hidden>Scanner par nom (MIBCS)</button>
+<button id="copy" class="secondary">Copier tout</button>
+<div id="status">Prêt.</div>
+<div id="live">–</div>
+<pre id="log"></pre>
+<script>
+const SERVICE = '0000181b-0000-1000-8000-00805f9b34fb';
+const lines = [];
+const $ = (id) => document.getElementById(id);
+const status = (t) => { $('status').textContent = t; };
+const toHex = (dv) => [...new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)]
+  .map((b) => b.toString(16).padStart(2, '0')).join('');
+
+function onAdvert(event) {
+  const dv = event.serviceData.get(SERVICE);
+  if (!dv) return;
+  const hex = toHex(dv);
+  const line = `${new Date().toISOString()}\t${hex}`;
+  if (lines[lines.length - 1]?.endsWith(hex)) return; // même annonce répétée
+  lines.push(line);
+  $('log').textContent = lines.join('\n');
+  const b = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
+  if (b.length >= 13) {
+    const raw = b[11] | (b[12] << 8);
+    const stable = (b[1] & 0x20) !== 0;
+    const imp = (b[1] & 0x02) !== 0 ? (b[9] | (b[10] << 8)) : null;
+    $('live').textContent = `${(raw / 200).toFixed(2)} kg ${stable ? '✔ stable' : '…'}${imp ? ` · imp ${imp}` : ''}`;
+  }
+}
+
+async function scan(filters) {
+  if (!navigator.bluetooth?.requestLEScan) {
+    status('Scan indisponible. Active chrome://flags/#enable-experimental-web-platform-features puis relance Chrome.');
+    return;
+  }
+  try {
+    navigator.bluetooth.removeEventListener('advertisementreceived', onAdvert);
+    navigator.bluetooth.addEventListener('advertisementreceived', onAdvert);
+    await navigator.bluetooth.requestLEScan({ filters, keepRepeatedDevices: true });
+    status('Scan en cours… monte sur la balance.');
+    const before = lines.length;
+    setTimeout(() => {
+      if (lines.length === before) {
+        status('Rien reçu en 30 s. Essaie « Scanner par nom ».');
+        $('scanName').hidden = false;
+      }
+    }, 30000);
+  } catch (e) {
+    status(`Erreur : ${e.name} – ${e.message}`);
+  }
+}
+
+$('scan').onclick = () => scan([{ services: [SERVICE] }]);
+$('scanName').onclick = () => scan([{ name: 'MIBCS' }]);
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(lines.join('\n')); status(`${lines.length} lignes copiées.`); }
+  catch { status('Copie impossible : sélectionne le texte à la main.'); }
+};
+</script>
+</body>
+</html>
