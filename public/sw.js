@@ -8,6 +8,7 @@ const SHELL = [
   '/js/miscale.js', '/js/bodycomp.js', '/js/scale.js', '/js/weighing.js', '/js/profile.js',
   '/js/ui/dom.js', '/js/ui/import.js', '/js/ui/courses.js', '/js/ui/objectifs.js', '/js/ui/historique.js',
   '/js/ui/peser.js', '/js/ui/reglages.js',
+  '/vendor/chart.umd.js', '/vendor/leaflet/leaflet.js', '/vendor/leaflet/leaflet.css',
 ];
 
 self.addEventListener('install', (event) => {

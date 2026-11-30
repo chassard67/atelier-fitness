@@ -24,3 +24,25 @@ export function appendLog(lines) {
     localStorage.setItem(LOG_KEY, JSON.stringify([...lines.map((l) => `${stamp} · ${l}`), ...readLog()].slice(0, 20)));
   } catch { /* stockage indisponible : on ignore */ }
 }
+
+// Chargement à la demande des bibliothèques UMD (Leaflet, Chart.js).
+const loaded = new Map();
+export function loadScript(src, globalName) {
+  if (window[globalName]) return Promise.resolve(window[globalName]);
+  if (!loaded.has(src)) {
+    loaded.set(src, new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = () => resolve(window[globalName]);
+      s.onerror = () => reject(new Error(`chargement de ${src} impossible`));
+      document.head.append(s);
+    }));
+  }
+  return loaded.get(src);
+}
+export function loadCss(href) {
+  if (document.querySelector(`link[href="${href}"]`)) return;
+  const l = document.createElement('link');
+  l.rel = 'stylesheet'; l.href = href;
+  document.head.append(l);
+}
