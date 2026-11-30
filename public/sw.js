@@ -5,7 +5,7 @@ const CACHE = 'mon-sport-v1';
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest', '/icons/icon-192.png',
   '/js/app.js', '/js/api.js', '/js/pending.js', '/js/activity.js', '/js/stats.js',
-  '/js/miscale.js', '/js/bodycomp.js', '/js/scale.js',
+  '/js/miscale.js', '/js/bodycomp.js', '/js/scale.js', '/js/weighing.js', '/js/profile.js',
   '/js/ui/dom.js', '/js/ui/import.js', '/js/ui/courses.js', '/js/ui/objectifs.js', '/js/ui/historique.js',
   '/js/ui/peser.js', '/js/ui/reglages.js',
 ];
