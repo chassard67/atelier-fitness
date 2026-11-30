@@ -11,8 +11,8 @@ not_found_handling = "single-page-application"
 run_worker_first = ["/api/*"]
 
 [vars]
-ACCESS_TEAM = "A_REMPLIR"   # sous-domaine Zero Trust : <team>.cloudflareaccess.com
-ACCESS_AUD = "A_REMPLIR"    # « Application Audience (AUD) Tag » de l'appli Access
+ACCESS_TEAM = "chassard"   # chassard.cloudflareaccess.com
+ACCESS_AUD = "901525842f82f9e2e653ead31593a414386973cf4a970417889c0e1a562a39a0"
 
 [[d1_databases]]
 binding = "DB"
