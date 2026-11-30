@@ -28,28 +28,34 @@ export async function createActivity(request, env) {
   if (!validSummary(s)) return badRequest('résumé de séance invalide');
   if (!Array.isArray(splits) || !track || typeof track !== 'object') return badRequest('tours ou tracé invalides');
 
-  const dup = await env.DB.prepare(
-    'SELECT id FROM activities WHERE sport = ? AND start_ts BETWEEN ? AND ? LIMIT 1',
-  ).bind(s.sport, s.startTs - DUP_WINDOW_MS, s.startTs + DUP_WINDOW_MS).first();
-  if (dup) return json({ status: 'duplicate', id: dup.id });
-
+  // Insertion conditionnelle en une seule requête : deux envois simultanés ne créent qu'une séance.
   const id = crypto.randomUUID();
-  let rawKey = null;
-  if (raw && typeof raw === 'object' && 'arrayBuffer' in raw) {
-    const ext = String(raw.name ?? '').toLowerCase().endsWith('.gpx') ? 'gpx' : 'fit';
-    rawKey = `raw/${id}.${ext}`;
-    await env.FILES.put(rawKey, await raw.arrayBuffer());
-  }
+  const ext = String(raw?.name ?? '').toLowerCase().endsWith('.gpx') ? 'gpx' : 'fit';
+  const hasRaw = raw && typeof raw === 'object' && 'arrayBuffer' in raw;
+  const rawKey = hasRaw ? `raw/${id}.${ext}` : null;
   const trackKey = `tracks/${id}.json`;
-  await env.FILES.put(trackKey, JSON.stringify({ points: track.points ?? [], hrSamples: track.hrSamples ?? [] }));
+  const from = s.startTs - DUP_WINDOW_MS;
+  const to = s.startTs + DUP_WINDOW_MS;
 
-  await env.DB.prepare(`INSERT INTO activities
+  const res = await env.DB.prepare(`INSERT INTO activities
     (id, sport, start_ts, duration_s, distance_m, ascent_m, avg_hr, max_hr, best5k_s, best10k_s, best21k_s,
      splits_json, raw_key, track_key, source, strava_status, strava_id, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'share', NULL, NULL, ?)`)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'share', NULL, NULL, ?
+    WHERE NOT EXISTS (SELECT 1 FROM activities WHERE sport = ? AND start_ts BETWEEN ? AND ?)`)
     .bind(id, s.sport, s.startTs, s.durationS, s.distanceM, s.ascentM ?? null, s.avgHr ?? null, s.maxHr ?? null,
-      s.best5kS ?? null, s.best10kS ?? null, s.best21kS ?? null, JSON.stringify(splits), rawKey, trackKey, Date.now())
+      s.best5kS ?? null, s.best10kS ?? null, s.best21kS ?? null, JSON.stringify(splits), rawKey, trackKey, Date.now(),
+      s.sport, from, to)
     .run();
+
+  if (!res.meta.changes) {
+    const dup = await env.DB.prepare('SELECT id FROM activities WHERE sport = ? AND start_ts BETWEEN ? AND ? LIMIT 1')
+      .bind(s.sport, from, to).first();
+    return json({ status: 'duplicate', id: dup?.id ?? null });
+  }
+
+  // Fichiers écrits seulement une fois la séance créée : pas d'orphelins dans R2.
+  if (hasRaw) await env.FILES.put(rawKey, await raw.arrayBuffer());
+  await env.FILES.put(trackKey, JSON.stringify({ points: track.points ?? [], hrSamples: track.hrSamples ?? [] }));
   return json({ id }, 201);
 }
 

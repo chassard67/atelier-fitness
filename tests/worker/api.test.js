@@ -122,3 +122,19 @@ describe('réglages', () => {
     expect(await (await call('GET', '/api/settings')).json()).toEqual({ fcMax: 185, goals: { monthKm: 100 } });
   });
 });
+
+describe('concurrence', () => {
+  test('deux envois simultanés de la même séance → une seule création', async () => {
+    const res = await Promise.all(Array.from({ length: 4 }, () => postActivity()));
+    expect(res.filter((r) => r.status === 201)).toHaveLength(1);
+    const list = await (await call('GET', '/api/activities')).json();
+    expect(list).toHaveLength(1);
+  });
+
+  test('un doublon ne laisse aucun fichier orphelin dans R2', async () => {
+    await postActivity();
+    await postActivity({ startTs: T + 10_000 });
+    const { objects } = await env.FILES.list();
+    expect(objects).toHaveLength(2); // raw + track de la première séance seulement
+  });
+});

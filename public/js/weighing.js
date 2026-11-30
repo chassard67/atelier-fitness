@@ -3,8 +3,12 @@ const NO_IMPEDANCE_WAIT_MS = 5000;
 const CONFIRM_DELTA_KG = 5;
 
 // readings : lectures de parseMiScaleAdvert enrichies de receivedAt (ms, heure du téléphone).
-export function decideWeighing(readings, lastWeightKg, now) {
-  if (!readings.length) return { state: 'waiting', reading: null };
+// Une pesée n'est retenue qu'après une lecture instable : la balance rediffuse un moment
+// le résultat précédent, qu'il ne faut pas prendre pour la pesée en cours.
+export function decideWeighing(allReadings, lastWeightKg, now) {
+  const start = allReadings.findIndex((x) => !x.stabilized);
+  if (start === -1) return { state: 'waiting', reading: null };
+  const readings = allReadings.slice(start);
 
   let final = readings.find((x) => x.stabilized && x.impedance != null);
   if (!final) {

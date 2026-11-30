@@ -45,7 +45,15 @@ const isRejection = (e) => e instanceof UnsupportedFileError
 
 // onlyRetries : ne renvoie que les fichiers dont un envoi a déjà échoué (reprise automatique) ;
 // les nouveaux attendent que Nicolas valide l'aperçu.
-export async function flushPending(parse = parseActivityFile, upload = uploadActivity, { onlyRetries = false } = {}) {
+let running = null;
+
+// Un seul traitement à la fois (reprise automatique et bouton Importer peuvent se croiser).
+export function flushPending(parse = parseActivityFile, upload = uploadActivity, options = {}) {
+  if (!running) running = runFlush(parse, upload, options).finally(() => { running = null; });
+  return running;
+}
+
+async function runFlush(parse, upload, { onlyRetries = false }) {
   const report = { sent: 0, duplicates: 0, failed: 0, rejected: 0, messages: [] };
   for (const p of await listPending()) {
     if (onlyRetries && !p.attempts) continue;

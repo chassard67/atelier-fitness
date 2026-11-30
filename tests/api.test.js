@@ -80,3 +80,11 @@ describe('reprise automatique', () => {
     expect(await listPending()).toHaveLength(0);
   });
 });
+
+test('deux flushPending simultanés n\'envoient le fichier qu\'une fois', async () => {
+  await addPending(f('a.fit'));
+  let uploads = 0;
+  const slowUpload = async () => { uploads++; await new Promise((res) => setTimeout(res, 20)); return { status: 'created' }; };
+  await Promise.all([flushPending(okParse, slowUpload), flushPending(okParse, slowUpload)]);
+  expect(uploads).toBe(1);
+});
