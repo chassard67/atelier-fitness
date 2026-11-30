@@ -26,7 +26,7 @@ npm run dev                                   # http://localhost:8787
 
 ## 3. Protéger l'appli avec Cloudflare Access
 
-1. Tableau de bord Cloudflare → **Workers & Pages** → `appli-fitness` → **Settings** → **Domains & Routes** → ligne `workers.dev` → active **Cloudflare Access**.
+1. Tableau de bord Cloudflare → **Workers & Pages** → `atelier-fitness` → **Settings** → **Domains & Routes** → ligne `workers.dev` → active **Cloudflare Access**.
 2. **Zero Trust** → **Access** → **Applications** → l'appli créée → **Policies** : une seule règle « Allow », *Include* → *Emails* → ton adresse. Méthode de connexion : **One-time PIN** (code par e-mail).
 3. Note l'**Application Audience (AUD) Tag** de l'appli, et ton **nom d'équipe** (Zero Trust → Settings → Custom Pages, ou l'adresse `<équipe>.cloudflareaccess.com`).
 4. Dans `wrangler.toml` (directement sur GitHub, crayon ✏️), remplace les deux `A_REMPLIR` (`ACCESS_TEAM` = nom d'équipe, `ACCESS_AUD` = AUD) et valide : le déploiement repart tout seul.
