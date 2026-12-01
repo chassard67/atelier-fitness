@@ -3,7 +3,21 @@ import { flushPending, listPending } from './api.js';
 import { appendLog } from './ui/dom.js';
 import { applyTheme, getThemePref, watchSystemTheme } from './theme.js';
 
-applyTheme(getThemePref());
+// Écran d'entrée : environ 2 s de course, ou un toucher pour passer ; puis couleurs du thème.
+const splash = document.getElementById('splash');
+function hideSplash() {
+  if (!splash || splash.classList.contains('out')) return;
+  splash.classList.add('out');
+  applyTheme(getThemePref());
+  setTimeout(() => splash.remove(), 500);
+}
+if (splash) {
+  splash.addEventListener('click', hideSplash);
+  splash.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') hideSplash(); });
+  setTimeout(hideSplash, matchMedia('(prefers-reduced-motion: reduce)').matches ? 800 : 2200);
+} else {
+  applyTheme(getThemePref());
+}
 watchSystemTheme();
 document.getElementById('today').textContent = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 

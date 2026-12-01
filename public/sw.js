@@ -18,7 +18,7 @@ function addPending(file) {
   }));
 }
 
-const CACHE = 'atelier-fitness-v4';
+const CACHE = 'atelier-fitness-v5';
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest', '/icons/icon-192.png',
   '/js/app.js', '/js/api.js', '/js/pending.js', '/js/activity.js', '/js/stats.js',
@@ -27,6 +27,7 @@ const SHELL = [
   '/js/ui/peser.js', '/js/ui/reglages.js', '/js/theme.js', '/js/route.js',
   '/vendor/fonts/inter-latin-400-normal.woff2', '/vendor/fonts/inter-latin-500-normal.woff2', '/vendor/fonts/inter-latin-600-normal.woff2',
   '/vendor/fonts/space-grotesk-latin-600-normal.woff2', '/vendor/fonts/space-grotesk-latin-700-normal.woff2',
+  '/vendor/fonts/poppins-latin-800-normal.woff2', '/vendor/fonts/poppins-latin-900-normal.woff2', '/icons/icon-512-maskable.png',
   '/vendor/chart.umd.js', '/vendor/leaflet/leaflet.js', '/vendor/leaflet/leaflet.css',
 ];
 

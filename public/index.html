@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#F2F4F1">
+<meta name="theme-color" content="#C6F432">
 <title>Atelier Fitness</title>
 <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
 <link rel="icon" href="/icons/icon-192.png">
@@ -97,9 +97,47 @@
   .hero { display: flex; gap: 16px; align-items: center; }
   .route { background: var(--inset); border-radius: 14px; flex-shrink: 0; }
   .route path { fill: none; stroke: var(--accent-line); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  /* Écran d'entrée : le coureur du logo court sur place, un toucher pour passer */
+  @font-face { font-family: "Poppins"; font-weight: 800; font-display: block; src: url(/vendor/fonts/poppins-latin-800-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Poppins"; font-weight: 900; font-display: block; src: url(/vendor/fonts/poppins-latin-900-normal.woff2) format("woff2"); }
+  #splash { position: fixed; inset: 0; z-index: 100; background: #C6F432; color: #0B0D10; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            font-family: "Poppins", sans-serif; cursor: pointer; transition: opacity .45s ease; }
+  #splash.out { opacity: 0; pointer-events: none; }
+  #splash .l1 { font-size: 2.6rem; font-weight: 800; letter-spacing: .03em; line-height: 1; }
+  #splash .l2 { font-size: 4.1rem; font-weight: 900; line-height: 1.05; }
+  #splash svg { width: 150px; height: 150px; margin-top: 28px; overflow: visible; }
+  #splash .skip { position: absolute; bottom: calc(40px + env(safe-area-inset-bottom)); font-family: "Inter", sans-serif; font-size: .95rem; opacity: .6; }
+  #splash .limb { fill: none; stroke: #0B0D10; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; animation: .62s linear infinite; }
+  #splash .body { animation: bob .31s ease-in-out infinite alternate; }
+  #splash .speed path { stroke: #0B0D10; stroke-width: 5; stroke-linecap: round; opacity: .55; animation: whoosh .62s linear infinite; }
+  #splash .speed path:nth-child(2) { animation-delay: -.2s; } #splash .speed path:nth-child(3) { animation-delay: -.4s; }
+  #splash .leg1 { animation-name: leg1; } #splash .leg2 { animation-name: leg2; } #splash .arm1 { animation-name: arm1; } #splash .arm2 { animation-name: arm2; }
+  @keyframes leg1 { 0%,100% { d: path("M46 56 L62 67 L57 88"); } 25% { d: path("M46 56 L50 72 L44 88"); } 50% { d: path("M46 56 L37 74 L20 76"); } 75% { d: path("M46 56 L58 64 L50 76"); } }
+  @keyframes leg2 { 0%,100% { d: path("M46 56 L37 74 L20 76"); } 25% { d: path("M46 56 L58 64 L50 76"); } 50% { d: path("M46 56 L62 67 L57 88"); } 75% { d: path("M46 56 L50 72 L44 88"); } }
+  @keyframes arm1 { 0%,100% { d: path("M54 35 L67 45 L79 39"); } 25%,75% { d: path("M54 35 L56 48 L64 53"); } 50% { d: path("M54 35 L41 40 L33 52"); } }
+  @keyframes arm2 { 0%,100% { d: path("M54 35 L41 40 L33 52"); } 25%,75% { d: path("M54 35 L52 48 L58 55"); } 50% { d: path("M54 35 L67 45 L79 39"); } }
+  @keyframes bob { from { transform: translateY(2px); } to { transform: translateY(-3px); } }
+  @keyframes whoosh { from { transform: translateX(10px); opacity: 0; } 30% { opacity: .55; } to { transform: translateX(-18px); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { #splash .limb, #splash .body, #splash .speed path { animation: none; } }
 </style>
 </head>
 <body>
+<div id="splash" role="button" tabindex="0" aria-label="Passer l'écran d'accueil">
+  <div class="l1">ATELIER</div>
+  <div class="l2">FITNESS</div>
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <g class="speed"><path d="M2 46H16"/><path d="M6 60H20"/><path d="M0 74H12"/></g>
+    <g class="body">
+      <circle cx="63" cy="17" r="9" fill="#0B0D10"/>
+      <path class="limb" d="M56 31 L46 56" style="animation:none"/>
+      <path class="limb arm2" d="M54 35 L41 40 L33 52"/>
+      <path class="limb leg2" d="M46 56 L37 74 L20 76"/>
+      <path class="limb arm1" d="M54 35 L67 45 L79 39"/>
+      <path class="limb leg1" d="M46 56 L62 67 L57 88"/>
+    </g>
+  </svg>
+  <div class="skip">Touche l'écran pour passer</div>
+</div>
 <header>
   <div><div class="date" id="today"></div><h1 id="title">Atelier Fitness</h1></div>
   <a class="fab" href="#import" aria-label="Importer une séance"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="dot" id="pendingCount" hidden></span></a>
