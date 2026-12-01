@@ -1,7 +1,24 @@
 // Service worker : reçoit les fichiers partagés depuis Android et garde l'appli utilisable hors ligne.
-import { addPending } from './js/pending.js';
+// Script « classique » (sans import) : en mode module, Chrome le télécharge sans cookie,
+// Cloudflare Access le bloque et l'enregistrement échoue sans bruit (partage → HTTP 405).
 
-const CACHE = 'atelier-fitness-v2';
+// Même file d'attente IndexedDB que public/js/pending.js (testé dans tests/sw.test.js).
+function addPending(file) {
+  return file.arrayBuffer().then((bytes) => new Promise((resolve, reject) => {
+    const req = indexedDB.open('appli-fitness', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('pending', { keyPath: 'id' });
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      const t = db.transaction('pending', 'readwrite');
+      t.objectStore('pending').put({ id: crypto.randomUUID(), name: file.name, bytes, receivedAt: Date.now(), attempts: 0 });
+      t.oncomplete = () => { db.close(); resolve(); };
+      t.onerror = () => { db.close(); reject(t.error); };
+    };
+  }));
+}
+
+const CACHE = 'atelier-fitness-v3';
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest', '/icons/icon-192.png',
   '/js/app.js', '/js/api.js', '/js/pending.js', '/js/activity.js', '/js/stats.js',
@@ -30,7 +47,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith((async () => {
       const form = await event.request.formData();
       for (const f of form.getAll('file')) if (f && typeof f === 'object' && 'arrayBuffer' in f) await addPending(f);
-      return Response.redirect('/#import', 303);
+      return Response.redirect(new URL('/#import', self.location).href, 303);
     })());
     return;
   }

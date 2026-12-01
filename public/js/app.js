@@ -28,7 +28,7 @@ addEventListener('hashchange', route);
 addEventListener('online', retryFailedUploads);
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/sw.js', { type: 'module' }).catch(() => {});
+  navigator.serviceWorker.register('/sw.js').catch((e) => console.warn('Service worker non enregistré :', e));
 }
 
 route();
