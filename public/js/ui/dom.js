@@ -46,3 +46,6 @@ export function loadCss(href) {
   l.rel = 'stylesheet'; l.href = href;
   document.head.append(l);
 }
+
+// Couleur du thème courant (graphiques, carte) : lue dans les variables CSS.
+export const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();

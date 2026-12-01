@@ -1,7 +1,7 @@
 // Écran Historique : totaux, poids, records, régularité, allure.
 import { getActivities, getWeights } from '../api.js';
 import { totals, records, paceSeries, weightSeries, calendar, formatDuration, formatPace } from '../stats.js';
-import { fmtDate, fmtNum, errorBox, loadScript } from './dom.js';
+import { fmtDate, fmtNum, errorBox, loadScript, cssVar } from './dom.js';
 
 const charts = [];
 
@@ -20,7 +20,7 @@ function calendarHtml(activities, year) {
     const key = `${year}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const k = cal.get(key) ?? 0;
     const alpha = k ? Math.min(1, 0.3 + k / 15) : 0;
-    cells.push(`<i title="${key}${k ? ` · ${fmtNum(k)} km` : ''}" ${k ? `style="background:rgba(31,111,235,${alpha})"` : ''}></i>`);
+    cells.push(`<i title="${key}${k ? ` · ${fmtNum(k)} km` : ''}" ${k ? `style="background:color-mix(in srgb, var(--accent-line) ${Math.round(alpha * 100)}%, var(--line))"` : ''}></i>`);
   }
   // 7 lignes (jours) × 53 colonnes (semaines) : on remplit colonne par colonne
   return `<div class="cal" style="grid-auto-flow:column;grid-template-rows:repeat(7,auto);grid-template-columns:none;grid-auto-columns:1fr">${cells.join('')}</div>`;
@@ -28,6 +28,10 @@ function calendarHtml(activities, year) {
 
 async function drawCharts(view, weights, pace) {
   const Chart = await loadScript('/vendor/chart.umd.js', 'Chart');
+  const accent = cssVar('--accent-line'); const soft = cssVar('--z2'); const warm = cssVar('--z4');
+  Chart.defaults.color = cssVar('--muted');
+  Chart.defaults.borderColor = cssVar('--line');
+  Chart.defaults.font.family = 'Inter, system-ui, sans-serif';
   while (charts.length) charts.pop().destroy();
   const ws = weightSeries(weights);
   const dateLabel = (ts) => new Date(ts).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
@@ -37,9 +41,9 @@ async function drawCharts(view, weights, pace) {
       data: {
         labels: ws.map((w) => dateLabel(w.ts)),
         datasets: [
-          { label: 'Poids (kg)', data: ws.map((w) => w.weightKg), borderColor: '#9db7e6', pointRadius: 2, yAxisID: 'y' },
-          { label: 'Moyenne 7 j', data: ws.map((w) => w.avgKg), borderColor: '#1f6feb', pointRadius: 0, borderWidth: 3, yAxisID: 'y' },
-          { label: 'Masse grasse (%)', data: ws.map((w) => w.fatPct), borderColor: '#f28e2b', pointRadius: 2, spanGaps: true, yAxisID: 'y1' },
+          { label: 'Poids (kg)', data: ws.map((w) => w.weightKg), borderColor: soft, pointRadius: 2, yAxisID: 'y' },
+          { label: 'Moyenne 7 j', data: ws.map((w) => w.avgKg), borderColor: accent, pointRadius: 0, borderWidth: 3, yAxisID: 'y' },
+          { label: 'Masse grasse (%)', data: ws.map((w) => w.fatPct), borderColor: warm, pointRadius: 2, spanGaps: true, yAxisID: 'y1' },
         ],
       },
       options: { responsive: true, interaction: { mode: 'index', intersect: false },
@@ -49,7 +53,7 @@ async function drawCharts(view, weights, pace) {
   if (pace.length) {
     charts.push(new Chart(view.querySelector('#pchart'), {
       type: 'line',
-      data: { labels: pace.map((p) => dateLabel(p.date)), datasets: [{ label: 'Allure (min/km)', data: pace.map((p) => p.paceSecPerKm / 60), borderColor: '#1f6feb', pointRadius: 3 }] },
+      data: { labels: pace.map((p) => dateLabel(p.date)), datasets: [{ label: 'Allure (min/km)', data: pace.map((p) => p.paceSecPerKm / 60), borderColor: accent, backgroundColor: accent, pointRadius: 3 }] },
       options: { responsive: true, scales: { y: { reverse: true, ticks: { callback: (v) => formatPace(v * 60).replace('/km', '') } } },
         plugins: { tooltip: { callbacks: { label: (c) => formatPace(c.parsed.y * 60) } } } },
     }));

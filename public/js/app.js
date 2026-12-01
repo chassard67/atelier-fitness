@@ -1,15 +1,34 @@
 // Coquille de l'appli : navigation par onglets, service worker, reprise des envois en attente.
-import { flushPending } from './api.js';
+import { flushPending, listPending } from './api.js';
 import { appendLog } from './ui/dom.js';
+import { applyTheme, getThemePref, watchSystemTheme } from './theme.js';
 
-const TITLES = { courses: 'Dernières courses', objectifs: 'Objectifs', historique: 'Historique', peser: 'Peser', import: 'Import', reglages: 'Réglages' };
+applyTheme(getThemePref());
+watchSystemTheme();
+document.getElementById('today').textContent = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+
+// Pastille sur le bouton + : nombre de fichiers reçus en attente d'import.
+async function refreshPendingBadge() {
+  const dot = document.getElementById('pendingCount');
+  const n = (await listPending().catch(() => [])).length;
+  dot.hidden = !n;
+  dot.textContent = n;
+}
+
+const TITLES = { courses: 'Salut Nicolas', objectifs: 'Objectifs', historique: 'Historique', peser: 'Peser', import: 'Import', reglages: 'Réglages' };
 const view = document.getElementById('view');
 
 async function route() {
   const name = (location.hash.slice(1).split('/')[0]) || 'courses';
   const screen = TITLES[name] ? name : 'courses';
-  document.getElementById('title').textContent = TITLES[screen];
-  for (const a of document.querySelectorAll('nav a')) a.classList.toggle('active', a.getAttribute('href') === `#${screen}`);
+  const sub = location.hash.slice(1).split('/')[1];
+  document.getElementById('title').textContent = screen === 'courses' && sub ? 'Séance' : TITLES[screen];
+  for (const a of document.querySelectorAll('nav a')) {
+    const on = a.getAttribute('href') === `#${screen}`;
+    a.classList.toggle('active', on);
+    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  }
+  refreshPendingBadge();
   view.innerHTML = '<p class="muted">Chargement…</p>';
   try {
     const mod = await import(`./ui/${screen}.js`);
