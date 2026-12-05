@@ -170,3 +170,19 @@ describe('grilles de régularité', () => {
     expect(g.flat().filter(Boolean)).toHaveLength(31);
   });
 });
+
+describe('régularité avec randos', () => {
+  const acts = [
+    { sport: 'running', startTs: new Date(2025, 8, 2, 10).getTime(), distanceM: 5000 },
+    { sport: 'walking', startTs: new Date(2025, 8, 2, 14).getTime(), distanceM: 17300 },
+    { sport: 'walking', startTs: new Date(2025, 8, 3, 10).getTime(), distanceM: 11300 },
+  ];
+  test('par défaut la course seule ; avec sports, course + marche', () => {
+    expect(monthGrid(acts, 2025, 8).flat().find((c) => c?.day === 3).km).toBe(0);
+    const g = monthGrid(acts, 2025, 8, { sports: ['running', 'walking'] }).flat();
+    expect(g.find((c) => c?.day === 2)).toMatchObject({ km: 22.3, runs: 2 });
+    expect(g.find((c) => c?.day === 3).km).toBe(11.3);
+    const y = yearGrid(acts, 2025, { sports: ['walking'] });
+    expect(y.cells.find((c) => c.date === '2025-09-02').km).toBe(17.3);
+  });
+});

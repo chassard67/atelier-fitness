@@ -4,6 +4,11 @@ import { totals, records, paceSeries, yearGrid, monthGrid, formatDuration, forma
 import { esc, fmtDate, fmtKm, fmtNum, errorBox, cssVar } from './dom.js';
 import { chartLib } from './charts.js';
 import { weightBlockHtml, drawWeightBlock } from './poids.js';
+import { line as activityLine } from './courses.js';
+
+// Filtre de l'historique : tout, course seule, ou marche/rando seule (mémorisé sur l'appareil).
+const FILTERS = { tout: ['running', 'walking'], course: ['running'], rando: ['walking'] };
+const getFilter = () => { try { return FILTERS[localStorage.getItem('histSport')] ? localStorage.getItem('histSport') : 'tout'; } catch { return 'tout'; } };
 
 const pad = (n) => String(n).padStart(2, '0');
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -17,8 +22,8 @@ function recordRow(label, rec, fmt) {
 const shade = (k) => (k ? `color-mix(in srgb, var(--accent-line) ${Math.round(Math.min(1, 0.3 + k / 15) * 100)}%, var(--line))` : 'var(--line)');
 
 // Régularité de l'année en SVG : cases carrées sur une grille exacte (plus de décalage d'une ligne à l'autre).
-function yearHeatmap(activities, year) {
-  const g = yearGrid(activities, year);
+function yearHeatmap(activities, year, sports) {
+  const g = yearGrid(activities, year, { sports });
   const S = 11; const G = 2; const top = 14; const left = 14;
   const w = left + g.cols * (S + G); const h = top + 7 * (S + G);
   const cells = g.cells.map((c) => `<rect x="${left + c.col * (S + G)}" y="${top + c.row * (S + G)}" width="${S}" height="${S}" rx="2" style="fill:${shade(c.km)}"><title>${c.date}${c.km ? ` · ${fmtNum(c.km)} km` : ''}</title></rect>`).join('');
@@ -35,8 +40,8 @@ function monthBars(byMonth, year) {
       <span class="v">${v ? fmtNum(v, 0) : ''}</span><span class="b" style="height:${Math.round((v / max) * 100)}%"></span><span class="l">${MONTHS_SHORT[m]}</span></a>`).join('')}</div>`;
 }
 
-function monthCalendar(activities, year, month) {
-  const g = monthGrid(activities, year, month);
+function monthCalendar(activities, year, month, sports) {
+  const g = monthGrid(activities, year, month, { sports });
   const head = ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d) => `<div class="dh">${d}</div>`).join('');
   const cells = g.flat().map((c) => (c ? `<div class="dc${c.km ? ' on' : ''}" style="${c.km ? `background:${shade(c.km)}` : ''}"><span>${c.day}</span>${c.km ? `<b>${fmtNum(c.km, c.km < 10 ? 1 : 0)}</b>` : ''}</div>` : '<div></div>')).join('');
   return `<div class="mcal">${head}${cells}</div>`;
@@ -80,11 +85,14 @@ export async function render(view, [sel] = []) {
   const from = isMonth ? new Date(year, month, 1) : new Date(year, 0, 1);
   const to = isMonth ? new Date(year, month + 1, 1) : new Date(year + 1, 0, 1);
   const inPeriod = (ts) => ts >= from.getTime() && ts < to.getTime();
-  const runsP = activities.filter((a) => a.sport === 'running' && inPeriod(a.startTs)).sort((a, b) => b.startTs - a.startTs);
+  const filter = getFilter();
+  const sports = FILTERS[filter];
+  const runsP = activities.filter((a) => sports.includes(a.sport) && inPeriod(a.startTs)).sort((a, b) => b.startTs - a.startTs);
+  const tf = totals(activities.filter((a) => sports.includes(a.sport)));
   const weightsP = weights.filter((w) => inPeriod(w.ts));
   const t = totals(activities, { sport: 'running' });
   const rec = records(activities);
-  const pace = paceSeries(activities).filter((p) => inPeriod(p.date));
+  const pace = filter === 'rando' ? [] : paceSeries(activities).filter((p) => inPeriod(p.date));
 
   const prevKey = isMonth ? `${month === 0 ? year - 1 : year}-${pad(month === 0 ? 12 : month)}` : String(year - 1);
   const nextDate = isMonth ? new Date(year, month + 1, 1) : new Date(year + 1, 0, 1);
@@ -94,6 +102,9 @@ export async function render(view, [sel] = []) {
   const curMonthKey = `${year}-${pad(isMonth ? month + 1 : (year === now.getFullYear() ? now.getMonth() + 1 : 12))}`;
 
   view.innerHTML = `
+    <div class="seg" style="margin-bottom:8px" role="group" aria-label="Activités">
+      ${Object.entries({ tout: 'Tout', course: 'Course', rando: 'Rando' }).map(([k, l]) => `<button type="button" data-filter="${k}" aria-pressed="${filter === k}">${l}</button>`).join('')}
+    </div>
     <div class="seg" style="grid-template-columns:repeat(2,1fr);margin-bottom:12px" role="group" aria-label="Période">
       <button type="button" data-go="${year}" aria-pressed="${!isMonth}">Année</button>
       <button type="button" data-go="${curMonthKey}" aria-pressed="${isMonth}">Mois</button>
@@ -105,17 +116,16 @@ export async function render(view, [sel] = []) {
     </div>
     <div class="card">${periodSummary(runsP)}</div>
     ${isMonth ? `
-      <h2>Calendrier</h2><div class="card">${monthCalendar(activities, year, month)}</div>
-      <h2>Courses du mois</h2>
-      ${runsP.length ? runsP.map((a) => `<div class="card list-item" data-id="${esc(a.id)}"><div class="row"><b class="num">${fmtKm(a.distanceM)}</b><span class="muted">${fmtDate(a.startTs, { weekday: 'short', day: 'numeric' })}</span></div>
-        <div class="soft">${formatDuration(a.durationS)}${a.distanceM > 0 ? ` · ${formatPace(a.durationS / (a.distanceM / 1000))}` : ''}</div></div>`).join('') : '<div class="card muted">Aucune course ce mois-ci.</div>'}
+      <h2>Calendrier</h2><div class="card">${monthCalendar(activities, year, month, sports)}</div>
+      <h2>Séances du mois</h2>
+      ${runsP.length ? runsP.map(activityLine).join('') : '<div class="card muted">Aucune séance ce mois-ci.</div>'}
     ` : `
-      <h2>Km par mois</h2><div class="card">${monthBars(t.byMonth, year)}</div>
-      <h2>Régularité</h2><div class="card">${yearHeatmap(activities, year)}</div>
+      <h2>Km par mois</h2><div class="card">${monthBars(tf.byMonth, year)}</div>
+      <h2>Régularité</h2><div class="card">${yearHeatmap(activities, year, sports)}</div>
     `}
     <h2>Poids et masse grasse</h2>
     ${weightBlockHtml(weightsP)}
-    <h2>Allure</h2>
+    <h2>Allure (course)</h2>
     <div class="card">${pace.length ? '<div class="chart"><canvas id="pChart"></canvas></div>' : '<p class="muted" style="margin:0">Pas de course de 3 km ou plus sur cette période.</p>'}</div>
     <h2>Records (toutes périodes)</h2>
     <div class="card"><table>
@@ -126,6 +136,9 @@ export async function render(view, [sel] = []) {
     </table>
     <p class="muted" style="margin:8px 0 0">Total depuis le début : ${fmtNum(t.allKm, 0)} km.</p></div>`;
 
+  for (const b of view.querySelectorAll('[data-filter]')) {
+    b.addEventListener('click', () => { try { localStorage.setItem('histSport', b.dataset.filter); } catch { /* */ } render(view, [sel]); });
+  }
   for (const b of view.querySelectorAll('[data-go]')) b.addEventListener('click', () => { location.hash = `historique/${b.dataset.go}`; });
   for (const el of view.querySelectorAll('[data-id]')) el.addEventListener('click', () => { location.hash = `courses/${el.dataset.id}`; });
   drawWeightBlock(view, weightsP, settings.goals?.targetWeightKg).catch(() => {});

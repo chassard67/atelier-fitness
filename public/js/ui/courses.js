@@ -30,7 +30,7 @@ const ZONE_LABELS = ['Récup', 'Endurance', 'Tempo', 'Seuil', 'Max'];
 
 // Ligne de séance sur 3 lignes, en colonnes alignées d'une séance à l'autre :
 // distance + GPS/Strava · type | date | durée · allure | FC | D+.
-function line(a) {
+export function line(a) {
   const pace = a.distanceM > 0 ? formatPace(a.durationS / (a.distanceM / 1000)).replace('/km', '') : null;
   const cell = (html, cls = '') => `<span class="${cls}">${html}</span>`;
   return `<div class="card list-item act" data-id="${esc(a.id)}">
@@ -303,10 +303,8 @@ export async function render(view, [id] = []) {
   const sorted = [...list].sort((x, y) => y.startTs - x.startTs);
   const [settings, weights, last] = await Promise.all([
     getSettings().catch(() => ({})), getWeights().catch(() => []), getActivity(sorted[0].id).catch(() => sorted[0])]);
-  const runs = sorted.slice(1).filter((a) => a.sport === 'running');
-  const others = sorted.slice(1).filter((a) => a.sport !== 'running');
+  const rest = sorted.slice(1); // courses, randos et le reste, par date
   view.innerHTML = `${monthCard(list, settings)}${lastCard(last, settings, list)}${bodyTiles(weights)}
-    ${runs.length ? `<h2>Courses précédentes</h2>${runs.map(line).join('')}` : ''}
-    ${others.length ? `<h2>Autres activités</h2>${others.map(line).join('')}` : ''}`;
+    ${rest.length ? `<h2>Séances précédentes</h2>${rest.map(line).join('')}` : ''}`;
   for (const el of view.querySelectorAll('[data-id]')) el.addEventListener('click', () => { location.hash = `courses/${el.dataset.id}`; });
 }

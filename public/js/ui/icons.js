@@ -48,6 +48,6 @@ export function typeClass(a) {
     if (a.runType === 'treadmill' || a.runType === 'incline') return 'typ-in';
     return '';
   }
-  if (a.sport === 'walking') return a.hasGps ? 'typ-out' : a.hasGps === false ? 'typ-in' : 'typ-out';
+  if (a.sport === 'walking') return a.indoor === true ? 'typ-in' : 'typ-out'; // rando : dehors, sauf marche sur tapis déclarée
   return '';
 }

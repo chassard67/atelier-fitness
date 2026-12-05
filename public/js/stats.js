@@ -159,9 +159,9 @@ export function periodGoal({ doneKm, targetKm, start, end, now = new Date() }) {
 }
 
 // Régularité d'une année : une case par jour, colonne = semaine (lundi → dimanche de haut en bas).
-export function yearGrid(activities, year) {
+export function yearGrid(activities, year, { sports = ['running'] } = {}) {
   const byDay = new Map();
-  for (const a of runs(activities)) {
+  for (const a of activities.filter((x) => sports.includes(x.sport))) {
     if (new Date(a.startTs).getFullYear() !== year) continue;
     const k = ymd(a.startTs);
     byDay.set(k, (byDay.get(k) ?? 0) + km(a.distanceM));
@@ -180,9 +180,9 @@ export function yearGrid(activities, year) {
 }
 
 // Calendrier d'un mois : semaines de 7 cases (lundi d'abord), null hors du mois.
-export function monthGrid(activities, year, month) {
+export function monthGrid(activities, year, month, { sports = ['running'] } = {}) {
   const byDay = new Map();
-  for (const a of runs(activities)) {
+  for (const a of activities.filter((x) => sports.includes(x.sport))) {
     const d = new Date(a.startTs);
     if (d.getFullYear() !== year || d.getMonth() !== month) continue;
     const cur = byDay.get(d.getDate()) ?? { km: 0, runs: 0 };
