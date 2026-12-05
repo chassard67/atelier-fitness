@@ -39,6 +39,18 @@ export async function uploadHistoryActivity(parsed) {
   return status === 201 ? 'created' : 'duplicate';
 }
 
+// Résumé de séance Zepp (pas de tracé) : déjà sur Strava ou trop ancien pour y être envoyé.
+export async function uploadZeppSession(z) {
+  const fd = new FormData();
+  fd.set('summary', JSON.stringify({ sport: z.sport, startTs: z.startTs, durationS: z.durationS, distanceM: z.distanceM,
+    indoor: z.indoor ?? null, hasGps: false, ...(z.inclinePct ? { inclinePct: z.inclinePct } : {}) }));
+  fd.set('splits', '[]');
+  fd.set('track', JSON.stringify({ points: [], hrSamples: [] }));
+  fd.set('source', 'history');
+  const { status } = await request('POST', '/api/activities', fd);
+  return status === 201 ? 'created' : 'duplicate';
+}
+
 export async function saveWeight(w) {
   const { status } = await request('POST', '/api/weights', w);
   return status === 201 ? 'created' : 'duplicate';
