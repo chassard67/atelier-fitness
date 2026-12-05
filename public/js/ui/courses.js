@@ -9,9 +9,16 @@ const ON_STRAVA = ['sent', 'duplicate', 'manual'];
 const GPS_ICON = '<svg class="ico" viewBox="0 0 24 24" role="img" aria-label="Tracé GPS"><path d="M12 21s-6-5.6-6-11a6 6 0 1 1 12 0c0 5.4-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg>';
 
 // « Course sur tapis » / « Course en extérieur » quand on sait où elle a eu lieu.
+const pctTxt = (p) => `${fmtNum(p, p % 1 ? 1 : 0)} %`;
+const TYPE_SHORT = { outdoor: 'Extérieur', treadmill: 'Tapis', incline: 'Pente' };
+// Icône « sur Strava » : flèche d'envoi dans un rond orange (couleur Strava), sans reprendre leur logo.
+const STRAVA_ICON = '<svg class="strava-ico" viewBox="0 0 24 24" role="img" aria-label="Sur Strava"><title>Sur Strava</title><circle cx="12" cy="12" r="11"/><path d="M12 17V8M8 11.5 12 7.5l4 4"/></svg>';
+const onStrava = (a) => ON_STRAVA.includes(String(a.stravaStatus).split(':')[0]);
+
 function sportLabel(a) {
-  if (a.sport === 'running' && a.indoor === true) return 'Course sur tapis';
-  if (a.sport === 'running' && a.indoor === false) return 'Course en extérieur';
+  if (a.runType === 'incline') return `Course en pente (${pctTxt(a.inclinePct)})`;
+  if (a.runType === 'treadmill') return 'Course sur tapis';
+  if (a.runType === 'outdoor') return 'Course en extérieur';
   return SPORT_LABELS[a.sport];
 }
 
@@ -22,7 +29,7 @@ function line(a) {
   const hr = a.avgHr ? `FC ${a.avgHr}${a.maxHr ? `/${a.maxHr}` : ''}` : '';
   const dplus = a.ascentM ? `D+ ${Math.round(a.ascentM)} m` : '';
   return `<div class="card list-item" data-id="${esc(a.id)}">
-    <div class="row"><b class="num" style="font-size:1.15rem;display:flex;align-items:center;gap:6px">${fmtKm(a.distanceM)}${a.hasGps ? GPS_ICON : ''}</b><span class="muted">${ON_STRAVA.includes(String(a.stravaStatus).split(':')[0]) ? 'Strava ✓ · ' : ''}${sportLabel(a)} · ${fmtDate(a.startTs)}</span></div>
+    <div class="row"><b class="num" style="font-size:1.15rem;display:flex;align-items:center;gap:6px">${fmtKm(a.distanceM)}${a.hasGps ? GPS_ICON : ''}</b><span class="muted" style="display:flex;align-items:center;gap:6px;white-space:nowrap">${a.runType === 'incline' ? `Pente ${pctTxt(a.inclinePct)}` : TYPE_SHORT[a.runType] ?? SPORT_LABELS[a.sport]} · ${fmtDate(a.startTs)}${onStrava(a) ? STRAVA_ICON : ''}</span></div>
     <div class="row soft"><span>${formatDuration(a.durationS)}${a.sport === 'running' ? ` · ${pace}` : ''}</span><span>${[hr, dplus].filter(Boolean).join(' · ')}</span></div>
   </div>`;
 }
@@ -69,7 +76,7 @@ function lastCard(a, settings, all) {
   const when = `${fmtDate(a.startTs, { weekday: 'long', day: 'numeric', month: 'short' })} · ${new Date(a.startTs).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
   const stat = (label, v) => `<div><div class="muted" style="font-size:.75rem">${label}</div><div class="num" style="font-size:1.15rem;font-weight:600">${v}</div></div>`;
   return `<div class="card list-item" data-id="${esc(a.id)}">
-    <div class="row" style="align-items:center;margin-bottom:12px"><span class="muted">Dernière séance · ${when}</span><span class="pill" style="white-space:nowrap">${ON_STRAVA.includes(String(a.stravaStatus).split(':')[0]) ? 'Strava ✓ · ' : ''}${a.sport === 'running' && a.indoor != null ? (a.indoor ? 'Tapis' : 'Extérieur') : SPORT_LABELS[a.sport]}</span></div>
+    <div class="row" style="align-items:center;margin-bottom:12px"><span class="muted">Dernière séance · ${when}</span><span style="display:flex;align-items:center;gap:6px">${onStrava(a) ? STRAVA_ICON : ''}<span class="pill" style="white-space:nowrap">${TYPE_SHORT[a.runType] ?? SPORT_LABELS[a.sport]}</span></span></div>
     <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px">
       ${stat('Distance', fmtKm(a.distanceM, 2))}${stat('Allure', pace)}${stat('Durée', formatDuration(a.durationS))}${stat('FC moy.', a.avgHr ?? '–')}
     </div>
@@ -117,7 +124,7 @@ const stravaLink = (sid) => `<a href="https://www.strava.com/activities/${encode
 function stravaBox(st, stravaId) {
   const [code, ...rest] = String(st ?? '').split(':');
   const err = rest.join(':');
-  if (code === 'sent') return `<div class="row"><span>Envoyée sur Strava ✓</span>${stravaLink(stravaId)}</div>`;
+  if (code === 'sent') return `<div class="row"><span style="display:flex;align-items:center;gap:8px">${STRAVA_ICON}Envoyée sur Strava</span>${stravaLink(stravaId)}</div>`;
   if (code === 'duplicate') return `<div class="row"><span>Déjà sur Strava</span>${stravaId ? stravaLink(stravaId) : ''}</div>`;
   const label = code === 'pending' ? 'Strava traite encore le fichier.' : code === 'error' ? `Échec de l'envoi : ${esc(err)}` : 'Pas encore envoyée sur Strava.';
   const btn = code === 'pending' ? 'Vérifier' : code === 'error' ? 'Réessayer' : 'Envoyer sur Strava';
@@ -128,7 +135,7 @@ function stravaBox(st, stravaId) {
 function mountManual(box, a) {
   const draw = (status) => {
     if (ON_STRAVA.includes(String(status).split(':')[0])) {
-      box.innerHTML = `<div class="row"><span>Sur Strava ✓</span>${a.stravaId && status !== 'manual' ? stravaLink(a.stravaId) : ''}</div>`;
+      box.innerHTML = `<div class="row"><span style="display:flex;align-items:center;gap:8px">${STRAVA_ICON}Sur Strava</span>${a.stravaId && status !== 'manual' ? stravaLink(a.stravaId) : ''}</div>`;
       return;
     }
     if (!a.hasRaw) { box.innerHTML = '<div class="muted">Pas de fichier d\'origine pour cette séance : envoi sur Strava impossible.</div>'; return; }
@@ -179,8 +186,10 @@ function editForm(a) {
     <label for="eDist">Distance (km)</label><input id="eDist" inputmode="decimal" value="${fmtNum(a.distanceM / 1000, 2)}">
     <label for="ePace">Allure (min:s par km)</label><input id="ePace" inputmode="text" value="${paceS ? formatPace(paceS).replace('/km', '') : ''}">
     <label for="eDur">Durée (h:mm:ss)</label><input id="eDur" inputmode="text" value="${formatDuration(a.durationS)}">
-    ${a.sport === 'running' ? `<label>Lieu</label><div class="seg" style="grid-template-columns:repeat(2,1fr)" role="group" aria-label="Lieu">
-      <button type="button" data-indoor="false" aria-pressed="${a.indoor === false}">Extérieur</button><button type="button" data-indoor="true" aria-pressed="${a.indoor === true}">Tapis</button></div>` : ''}
+    ${a.sport !== 'running' ? '' : a.hasGps ? '<label>Type de course</label><p class="soft" style="margin:0">Extérieur (séance avec GPS).</p>' : `<label>Type de course</label>
+      <div class="seg" role="group" aria-label="Type de course">${['outdoor', 'treadmill', 'incline'].map((t) => `<button type="button" data-type="${t}" aria-pressed="${a.runType === t}">${TYPE_SHORT[t]}</button>`).join('')}</div>
+      <div id="inclineRow" ${a.runType === 'incline' ? '' : 'hidden'}><label for="eIncl">Pente du tapis (%)</label><input id="eIncl" inputmode="decimal" value="${a.inclinePct != null ? fmtNum(a.inclinePct, a.inclinePct % 1 ? 1 : 0) : '15'}">
+      <p class="muted" style="margin:4px 2px 0">Le D+ est calculé : distance × pente.</p></div>`}
     <div class="actions"><button type="button" id="eSave">Enregistrer</button><button type="button" class="secondary" id="eCancel">Annuler</button></div>
     <div id="eOut"></div>
     <p class="muted" style="margin-bottom:0">Le fichier envoyé sur Strava reste celui de la montre : corrige aussi la distance sur Strava si besoin.</p>
@@ -190,12 +199,16 @@ function editForm(a) {
 function bindEdit(view, a, rerender) {
   const $ = (sel) => view.querySelector(sel);
   const num = (v) => Number(String(v).replace(',', '.'));
-  let dur = a.durationS; let indoor = a.indoor;
+  let dur = a.durationS; let type = a.runType;
   $('#eDist').oninput = () => { const km = num($('#eDist').value); if (km > 0) $('#ePace').value = formatPace(dur / km).replace('/km', ''); };
   $('#ePace').oninput = () => { const p = parsePace($('#ePace').value); if (p) $('#eDist').value = fmtNum(dur / p, 2); };
   $('#eDur').oninput = () => { const d = parseDuration($('#eDur').value); const km = num($('#eDist').value); if (d) { dur = d; if (km > 0) $('#ePace').value = formatPace(d / km).replace('/km', ''); } };
-  for (const b of view.querySelectorAll('[data-indoor]')) {
-    b.onclick = () => { indoor = b.dataset.indoor === 'true'; for (const o of view.querySelectorAll('[data-indoor]')) o.setAttribute('aria-pressed', String(o === b)); };
+  for (const b of view.querySelectorAll('[data-type]')) {
+    b.onclick = () => {
+      type = b.dataset.type;
+      for (const o of view.querySelectorAll('[data-type]')) o.setAttribute('aria-pressed', String(o === b));
+      $('#inclineRow').hidden = type !== 'incline';
+    };
   }
   $('#eCancel').onclick = () => $('#editBox').remove();
   $('#eSave').onclick = async () => {
@@ -204,7 +217,14 @@ function bindEdit(view, a, rerender) {
     const patch = {};
     if (Math.abs(km * 1000 - a.distanceM) >= 1) patch.distanceM = Math.round(km * 1000);
     if (d !== Math.round(a.durationS)) patch.durationS = d;
-    if (indoor != null && indoor !== a.indoor) patch.indoor = indoor;
+    if (type && !a.hasGps) {
+      const pct = num($('#eIncl')?.value ?? '');
+      if (type === 'incline' && !(pct > 0 && pct <= 40)) { $('#eOut').innerHTML = '<div class="msg bad">Pente invalide (en %, entre 0 et 40).</div>'; return; }
+      if (type !== a.runType || (type === 'incline' && pct !== a.inclinePct)) {
+        patch.runType = type;
+        if (type === 'incline') patch.inclinePct = pct;
+      }
+    }
     if (!Object.keys(patch).length) { $('#editBox').remove(); return; }
     try { await patchActivity(a.id, patch); rerender(); } catch (e) { $('#eOut').innerHTML = errorBox(e); }
   };
@@ -234,10 +254,10 @@ async function renderDetail(view, id) {
       <div class="stat">Durée<b>${formatDuration(a.durationS)}</b></div>
       <div class="stat">Allure<b>${pace}</b></div>
       <div class="stat">FC moy / max<b>${a.avgHr ?? '–'} / ${a.maxHr ?? '–'}</b></div>
-      <div class="stat">D+<b>${a.ascentM != null ? `${Math.round(a.ascentM)} m` : '–'}</b></div>
+      <div class="stat">D+${a.runType === 'incline' ? ' (calculé)' : ''}<b>${a.ascentM != null ? `${Math.round(a.ascentM)} m` : '–'}</b></div>
       <div class="stat">Pas<b>${a.steps != null ? a.steps.toLocaleString('fr-FR') : '–'}</b></div>
       <div class="stat">Foulée moy.<b>${a.strideM != null ? `${fmtNum(a.strideM, 2)} m` : '–'}</b></div>
-      ${a.sport === 'running' ? `<div class="stat">Lieu<b>${a.indoor === true ? 'Tapis' : a.indoor === false ? 'Extérieur' : '–'}</b></div>` : ''}
+      ${a.sport === 'running' ? `<div class="stat">Type<b>${a.runType === 'incline' ? `Pente ${pctTxt(a.inclinePct)}` : TYPE_SHORT[a.runType] ?? '–'}</b></div>` : ''}
     </div>
     <div class="card" id="stravaBox"><span class="muted">Strava…</span></div>
     ${a.track.points?.length ? '<div id="map" class="map"></div>' : ''}

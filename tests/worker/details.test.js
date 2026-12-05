@@ -57,10 +57,34 @@ describe('correction d\'une séance', () => {
     expect(await r.json()).toMatchObject({ distanceM: 5300, durationS: 1800, edited: true });
   });
 
-  test('corriger la durée et basculer tapis / extérieur', async () => {
-    const id = await post();
-    const a = await (await call('PATCH', `/api/activities/${id}`, { json: { durationS: 1750, indoor: true } })).json();
-    expect(a).toMatchObject({ durationS: 1750, indoor: true, edited: true });
+  test('type de course : tapis, puis pente à 12 % (D+ = distance × pente), sur une séance sans GPS', async () => {
+    const id = await post({ hasGps: false, indoor: true }, { points: [], hrSamples: [] });
+    let a = await (await call('PATCH', `/api/activities/${id}`, { json: { durationS: 1750, runType: 'treadmill' } })).json();
+    expect(a).toMatchObject({ durationS: 1750, runType: 'treadmill', inclinePct: null, edited: true });
+    a = await (await call('PATCH', `/api/activities/${id}`, { json: { runType: 'incline', inclinePct: 12 } })).json();
+    expect(a).toMatchObject({ runType: 'incline', inclinePct: 12, ascentM: 600, indoor: true });
+    a = await (await call('PATCH', `/api/activities/${id}`, { json: { distanceM: 4000 } })).json();
+    expect(a.ascentM).toBe(480); // le D+ suit la distance corrigée
+  });
+
+  test('avec GPS : toujours en extérieur, impossible de passer en tapis', async () => {
+    const id = await post({ hasGps: true });
+    const [a] = await (await call('GET', '/api/activities')).json();
+    expect(a.runType).toBe('outdoor');
+    expect((await call('PATCH', `/api/activities/${id}`, { json: { runType: 'treadmill' } })).status).toBe(400);
+  });
+
+  test('pente invalide → 400', async () => {
+    const id = await post({ hasGps: false }, { points: [], hrSamples: [] });
+    expect((await call('PATCH', `/api/activities/${id}`, { json: { runType: 'incline', inclinePct: 0 } })).status).toBe(400);
+    expect((await call('PATCH', `/api/activities/${id}`, { json: { runType: 'incline' } })).status).toBe(400);
+    expect((await call('PATCH', `/api/activities/${id}`, { json: { runType: 'velo' } })).status).toBe(400);
+  });
+
+  test("pente détectée à l'import (inclinePct dans le résumé) : D+ calculé", async () => {
+    await post({ hasGps: false, indoor: true, inclinePct: 15, distanceM: 1000, durationS: 600 }, { points: [], hrSamples: [] });
+    const [a] = await (await call('GET', '/api/activities')).json();
+    expect(a).toMatchObject({ runType: 'incline', inclinePct: 15, ascentM: 150 });
   });
 
   test('valeurs absurdes ou champs non modifiables → 400 ; inconnue → 404', async () => {

@@ -9,16 +9,29 @@ function validSummary(s) {
     && ['ascentM', 'avgHr', 'maxHr', 'best5kS', 'best10kS', 'best21kS', 'strideM'].every((k) => optNum(s[k]))
     && (s.steps == null || (Number.isInteger(s.steps) && s.steps >= 0))
     && (s.strideM == null || s.strideM > 0)
-    && ['indoor', 'hasGps'].every((k) => s[k] == null || typeof s[k] === 'boolean');
+    && ['indoor', 'hasGps'].every((k) => s[k] == null || typeof s[k] === 'boolean')
+    && (s.inclinePct == null || (isNum(s.inclinePct) && s.inclinePct > 0 && s.inclinePct <= 40));
 }
 
 const bool = (v) => (v == null ? null : Boolean(v));
+
+// Type de course : extérieur (toujours avec GPS), tapis, ou pente sur tapis.
+const RUN_TYPES = ['outdoor', 'treadmill', 'incline'];
+function runType(r) {
+  if (r.sport !== 'running') return null;
+  if (r.has_gps === 1) return 'outdoor';
+  if (r.incline_pct != null) return 'incline';
+  if (r.indoor === 1) return 'treadmill';
+  if (r.indoor === 0) return 'outdoor';
+  return null;
+}
 
 const toApi = (r) => ({
   id: r.id, sport: r.sport, startTs: r.start_ts, durationS: r.duration_s, distanceM: r.distance_m,
   ascentM: r.ascent_m, avgHr: r.avg_hr, maxHr: r.max_hr,
   best5kS: r.best5k_s, best10kS: r.best10k_s, best21kS: r.best21k_s,
-  steps: r.steps, strideM: r.stride_m, indoor: bool(r.indoor), hasGps: bool(r.has_gps), edited: Boolean(r.edited),
+  steps: r.steps, strideM: r.stride_m, indoor: r.has_gps === 1 ? false : bool(r.indoor), hasGps: bool(r.has_gps), edited: Boolean(r.edited),
+  runType: runType(r), inclinePct: r.incline_pct ?? null,
   source: r.source, hasRaw: Boolean(r.raw_key), stravaStatus: r.strava_status, stravaId: r.strava_id, createdAt: r.created_at,
 });
 
@@ -34,6 +47,8 @@ export async function createActivity(request, env) {
   if (!validSummary(s)) return badRequest('résumé de séance invalide');
   if (!Array.isArray(splits) || !track || typeof track !== 'object') return badRequest('tours ou tracé invalides');
 
+  const hasGps = Array.isArray(track.points) && track.points.length > 0;
+  const incline = !hasGps && s.sport === 'running' && s.inclinePct != null ? s.inclinePct : null;
   // Insertion conditionnelle en une seule requête : deux envois simultanés ne créent qu'une séance.
   const id = crypto.randomUUID();
   const ext = String(raw?.name ?? '').toLowerCase().endsWith('.gpx') ? 'gpx' : 'fit';
@@ -45,13 +60,13 @@ export async function createActivity(request, env) {
 
   const res = await env.DB.prepare(`INSERT INTO activities
     (id, sport, start_ts, duration_s, distance_m, ascent_m, avg_hr, max_hr, best5k_s, best10k_s, best21k_s,
-     splits_json, raw_key, track_key, source, strava_status, strava_id, created_at, has_gps, steps, stride_m, indoor)
-    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'share', NULL, NULL, ?, ?, ?, ?, ?
+     splits_json, raw_key, track_key, source, strava_status, strava_id, created_at, has_gps, steps, stride_m, indoor, incline_pct)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'share', NULL, NULL, ?, ?, ?, ?, ?, ?
     WHERE NOT EXISTS (SELECT 1 FROM activities WHERE sport = ? AND start_ts BETWEEN ? AND ?)`)
-    .bind(id, s.sport, s.startTs, s.durationS, s.distanceM, s.ascentM ?? null, s.avgHr ?? null, s.maxHr ?? null,
+    .bind(id, s.sport, s.startTs, s.durationS, s.distanceM, incline != null ? Math.round(s.distanceM * incline / 100) : s.ascentM ?? null, s.avgHr ?? null, s.maxHr ?? null,
       s.best5kS ?? null, s.best10kS ?? null, s.best21kS ?? null, JSON.stringify(splits), rawKey, trackKey, Date.now(),
-      Array.isArray(track.points) ? (track.points.length ? 1 : 0) : null, s.steps ?? null, s.strideM ?? null,
-      s.indoor == null ? null : (s.indoor ? 1 : 0),
+      Array.isArray(track.points) ? (hasGps ? 1 : 0) : null, s.steps ?? null, s.strideM ?? null,
+      hasGps ? 0 : s.indoor == null ? null : (s.indoor ? 1 : 0), incline,
       s.sport, from, to)
     .run();
 
@@ -80,22 +95,30 @@ export async function listActivities(env) {
   return json(results.map(toApi));
 }
 
-// Correction manuelle : distance, durée (donc l'allure) et tapis/extérieur.
+// Correction manuelle : distance, durée (donc l'allure) et type de course (extérieur / tapis / pente en %).
 export async function patchActivity(request, env, id) {
   let p;
   try { p = await request.json(); } catch { return badRequest('JSON attendu'); }
-  const allowed = ['distanceM', 'durationS', 'indoor'];
+  const allowed = ['distanceM', 'durationS', 'runType', 'inclinePct'];
   if (!p || typeof p !== 'object' || !Object.keys(p).length || Object.keys(p).some((k) => !allowed.includes(k))) {
-    return badRequest('seules la distance, la durée et le lieu (tapis/extérieur) se corrigent');
+    return badRequest('seuls la distance, la durée et le type de course se corrigent');
   }
   if ('distanceM' in p && !(isNum(p.distanceM) && p.distanceM > 0 && p.distanceM < 1e6)) return badRequest('distance invalide');
   if ('durationS' in p && !(isNum(p.durationS) && p.durationS > 0 && p.durationS < 864e3)) return badRequest('durée invalide');
-  if ('indoor' in p && typeof p.indoor !== 'boolean') return badRequest('tapis/extérieur invalide');
+  if ('runType' in p && !RUN_TYPES.includes(p.runType)) return badRequest('type de course invalide');
+  if (p.runType === 'incline' && !(isNum(p.inclinePct) && p.inclinePct > 0 && p.inclinePct <= 40)) return badRequest('pente invalide (en %, entre 0 et 40)');
   const row = await env.DB.prepare('SELECT * FROM activities WHERE id = ?').bind(id).first();
   if (!row) return notFound();
-  await env.DB.prepare('UPDATE activities SET distance_m = ?, duration_s = ?, indoor = ?, edited = 1 WHERE id = ?')
-    .bind(p.distanceM ?? row.distance_m, p.durationS ?? row.duration_s,
-      'indoor' in p ? (p.indoor ? 1 : 0) : row.indoor, id).run();
+  if (row.has_gps === 1 && p.runType && p.runType !== 'outdoor') return badRequest('séance avec GPS : course en extérieur');
+
+  const dist = p.distanceM ?? row.distance_m;
+  let indoor = row.indoor; let incline = row.incline_pct; let ascent = row.ascent_m;
+  if (p.runType === 'outdoor') { indoor = 0; incline = null; }
+  if (p.runType === 'treadmill') { indoor = 1; incline = null; if (row.incline_pct != null) ascent = null; }
+  if (p.runType === 'incline') { indoor = 1; incline = p.inclinePct; }
+  if (incline != null) ascent = Math.round(dist * incline / 100); // D+ = distance × pente
+  await env.DB.prepare('UPDATE activities SET distance_m = ?, duration_s = ?, indoor = ?, incline_pct = ?, ascent_m = ?, edited = 1 WHERE id = ?')
+    .bind(dist, p.durationS ?? row.duration_s, indoor, incline, ascent, id).run();
   return json(toApi(await env.DB.prepare('SELECT * FROM activities WHERE id = ?').bind(id).first()));
 }
 

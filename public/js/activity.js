@@ -72,6 +72,13 @@ export function stepsAndStride({ cycles, stepLengthMm, distanceM, sport }) {
   return { steps: Math.round(steps), strideM: strideM != null ? Math.round(strideM * 100) / 100 : null };
 }
 
+// Pente sur tapis : séance courte (5 à 20 min) sans GPS à allure lente (plus de 9:00/km) → 15 % par défaut.
+export function guessIncline({ sport, hasGps, durationS, distanceM }) {
+  if (sport !== 'running' || hasGps || !(distanceM > 0)) return null;
+  const pace = durationS / (distanceM / 1000);
+  return durationS >= 300 && durationS <= 1200 && pace > 540 ? 15 : null;
+}
+
 const INDOOR_SUBSPORTS = ['treadmill', 'indoorRunning', 'indoorWalking', 'virtualActivity', 'indoor_running', 'indoor_walking'];
 
 function finish({ format, sport, startTs, durationS, distanceM, ascentM, avgHr, maxHr, samples, gpsPoints,
@@ -83,8 +90,9 @@ function finish({ format, sport, startTs, durationS, distanceM, ascentM, avgHr, 
     summary: {
       sport, startTs, durationS, distanceM, ascentM, avgHr, maxHr, steps, strideM,
       hasGps: gpsPoints.length > 0,
-      // tapis / salle : sous-sport explicite, ou course/marche sans aucun point GPS
-      indoor: INDOOR_SUBSPORTS.includes(subSport) || (gpsPoints.length === 0 && (sport === 'running' || sport === 'walking')),
+      // avec GPS : forcément dehors ; sinon tapis / salle (sous-sport explicite, ou course/marche sans GPS)
+      indoor: gpsPoints.length > 0 ? false : INDOOR_SUBSPORTS.includes(subSport) || sport === 'running' || sport === 'walking',
+      inclinePct: guessIncline({ sport, hasGps: gpsPoints.length > 0, durationS, distanceM }),
       best5kS: bestEffort(effortTrack, 5000),
       best10kS: bestEffort(effortTrack, 10000),
       best21kS: bestEffort(effortTrack, 21097.5),

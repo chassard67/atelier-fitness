@@ -149,3 +149,21 @@ describe('parseActivityFile — détails de séance (pas, foulée, tapis, altitu
     expect(sans.altSamples).toEqual([]);
   });
 });
+
+describe('type de course deviné à l\'import', () => {
+  test('avec GPS : extérieur, même si la montre a choisi « tapis »', async () => {
+    const a = await parseActivityFile('x.fit', buildFit({ subSport: 'treadmill', points: steadyRun({ km: 2 }) }));
+    expect(a.summary.indoor).toBe(false);
+    expect(a.summary.inclinePct).toBeNull();
+  });
+  test('≈ 10 min sans GPS à allure lente (> 9:00/km) : pente à 15 %', async () => {
+    const a = await parseActivityFile('p.fit', buildFit({ subSport: 'treadmill', points: steadyRun({ km: 1, pace: 600, gps: false }) }));
+    expect(a.summary).toMatchObject({ indoor: true, inclinePct: 15 });
+  });
+  test('tapis normal (rapide ou long) : pas de pente', async () => {
+    const rapide = await parseActivityFile('t.fit', buildFit({ points: steadyRun({ km: 2, pace: 330, gps: false }) }));
+    expect(rapide.summary.inclinePct).toBeNull();
+    const long = await parseActivityFile('t.fit', buildFit({ points: steadyRun({ km: 4, pace: 600, gps: false }) }));
+    expect(long.summary.inclinePct).toBeNull();
+  });
+});
