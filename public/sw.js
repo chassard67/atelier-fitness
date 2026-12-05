@@ -18,7 +18,7 @@ function addPending(file) {
   }));
 }
 
-const CACHE = 'atelier-fitness-v5';
+const CACHE = 'atelier-fitness-v6';
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest', '/icons/icon-192.png',
   '/js/app.js', '/js/api.js', '/js/pending.js', '/js/activity.js', '/js/stats.js',

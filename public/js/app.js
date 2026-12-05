@@ -33,9 +33,10 @@ const TITLES = { courses: 'Salut Nicolas', objectifs: 'Objectifs', historique: '
 const view = document.getElementById('view');
 
 async function route() {
-  const name = (location.hash.slice(1).split('/')[0]) || 'courses';
+  const path = location.hash.slice(1).split('?')[0]; // « #reglages?strava=ok » → écran reglages
+  const name = path.split('/')[0] || 'courses';
   const screen = TITLES[name] ? name : 'courses';
-  const sub = location.hash.slice(1).split('/')[1];
+  const sub = path.split('/')[1];
   document.getElementById('title').textContent = screen === 'courses' && sub ? 'Séance' : TITLES[screen];
   for (const a of document.querySelectorAll('nav a')) {
     const on = a.getAttribute('href') === `#${screen}`;
@@ -46,7 +47,7 @@ async function route() {
   view.innerHTML = '<p class="muted">Chargement…</p>';
   try {
     const mod = await import(`./ui/${screen}.js`);
-    await mod.render(view, location.hash.slice(1).split('/').slice(1));
+    await mod.render(view, path.split('/').slice(1));
   } catch (e) {
     view.innerHTML = `<div class="msg bad">Erreur d'affichage : ${e.message}</div>`;
   }

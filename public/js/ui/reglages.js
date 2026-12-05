@@ -1,5 +1,5 @@
 // Écran Réglages : profil (pour la composition corporelle), FC max, objectifs.
-import { getSettings, putSettings } from '../api.js';
+import { getSettings, putSettings, getStrava, disconnectStrava } from '../api.js';
 import { fcMaxOf } from '../profile.js';
 import { esc, errorBox } from './dom.js';
 import { getThemePref, setThemePref } from '../theme.js';
@@ -27,6 +27,51 @@ function bindTheme(view) {
   }
 }
 
+const STRAVA_BACK = {
+  ok: '<div class="msg good">Strava est connecté.</div>',
+  refus: '<div class="msg warn">Connexion Strava annulée.</div>',
+  droits: '<div class="msg bad">Il faut cocher l\'autorisation d\'envoyer des activités. Recommence la connexion.</div>',
+  erreur: '<div class="msg bad">La connexion Strava a échoué. Réessaie.</div>',
+};
+
+// Carte Strava : connexion, envoi automatique, déconnexion.
+async function stravaCard(box, s) {
+  let st;
+  try { st = await getStrava(); } catch (e) { box.innerHTML = errorBox(e); return; }
+  const back = new URLSearchParams(location.hash.split('?')[1] ?? '').get('strava');
+  const msg = STRAVA_BACK[back] ?? '';
+  if (!st.configured) {
+    box.innerHTML = `<div class="card"><h2 style="margin-top:0">Strava</h2>${msg}<p class="soft" style="margin-top:0">Pour envoyer une séance : ouvre-la et touche <b>Envoyer sur Strava</b>. Le fichier est téléchargé et la page d'import Strava s'ouvre.</p>
+      <p class="muted">L'envoi entièrement automatique demande l'API Strava, réservée aux abonnés Strava. Il s'activera ici si un abonnement et une application API sont mis en place.</p></div>`;
+    return;
+  }
+  if (!st.connected) {
+    box.innerHTML = `<div class="card"><h2 style="margin-top:0">Strava</h2>${msg}
+      <p class="soft">Connecte ton compte pour envoyer tes séances et ton poids sur Strava.</p>
+      <a class="btn" href="/api/strava/connect">Connecter Strava</a></div>`;
+    return;
+  }
+  const auto = st.auto;
+  box.innerHTML = `<div class="card"><h2 style="margin-top:0">Strava</h2>${msg}
+    <p class="soft" style="margin-top:0">Connecté${st.athlete?.name ? ` : <b>${esc(st.athlete.name)}</b>` : ''}</p>
+    <label>Envoyer automatiquement les nouvelles séances</label>
+    <div class="seg" style="grid-template-columns:repeat(2,1fr)" role="group" aria-label="Envoi automatique">
+      <button type="button" data-auto="true" aria-pressed="${auto}">Oui</button><button type="button" data-auto="false" aria-pressed="${!auto}">Non</button></div>
+    <p class="muted" style="margin:8px 2px 0">Le poids Strava est mis à jour à chaque nouvelle pesée.</p>
+    <div class="actions"><button type="button" class="secondary" id="stravaOff">Déconnecter Strava</button></div></div>`;
+  for (const b of box.querySelectorAll('[data-auto]')) {
+    b.onclick = async () => {
+      const on = b.dataset.auto === 'true';
+      try { await putSettings({ stravaAuto: on }); } catch (e) { box.insertAdjacentHTML('beforeend', errorBox(e)); return; }
+      for (const o of box.querySelectorAll('[data-auto]')) o.setAttribute('aria-pressed', String(o === b));
+    };
+  }
+  box.querySelector('#stravaOff').onclick = async () => {
+    try { await disconnectStrava(); } catch (e) { box.insertAdjacentHTML('beforeend', errorBox(e)); return; }
+    stravaCard(box, s);
+  };
+}
+
 export async function render(view) {
   let s;
   try { s = await getSettings(); } catch (e) { view.innerHTML = themeCard() + errorBox(e); bindTheme(view); return; }
@@ -48,8 +93,10 @@ export async function render(view) {
       <label>Poids cible (kg)</label><input id="gw" type="number" inputmode="decimal" step="0.1" value="${esc(g.targetWeightKg ?? '')}">
     </div>
     <div class="actions"><button id="save">Enregistrer</button></div>
-    <div id="out"></div>`;
+    <div id="out"></div>
+    <div id="strava" style="margin-top:12px"></div>`;
   bindTheme(view);
+  stravaCard(view.querySelector('#strava'), s);
 
   view.querySelector('#save').onclick = async () => {
     const v = (id) => view.querySelector(`#${id}`).value;

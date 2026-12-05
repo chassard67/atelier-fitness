@@ -13,7 +13,7 @@ const toApi = (r) => ({
   id: r.id, sport: r.sport, startTs: r.start_ts, durationS: r.duration_s, distanceM: r.distance_m,
   ascentM: r.ascent_m, avgHr: r.avg_hr, maxHr: r.max_hr,
   best5kS: r.best5k_s, best10kS: r.best10k_s, best21kS: r.best21k_s,
-  source: r.source, stravaStatus: r.strava_status, stravaId: r.strava_id, createdAt: r.created_at,
+  source: r.source, hasRaw: Boolean(r.raw_key), stravaStatus: r.strava_status, stravaId: r.strava_id, createdAt: r.created_at,
 });
 
 const parseJson = (v) => { try { return JSON.parse(v); } catch { return undefined; } };

@@ -38,6 +38,10 @@ export const getActivity = async (id) => (await request('GET', `/api/activities/
 export const getWeights = async () => (await request('GET', '/api/weights')).data;
 export const getSettings = async () => (await request('GET', '/api/settings')).data;
 export const putSettings = async (patch) => (await request('PUT', '/api/settings', patch)).data;
+export const getStrava = async () => (await request('GET', '/api/strava')).data;
+export const disconnectStrava = async () => (await request('POST', '/api/strava/disconnect')).data;
+export const markStravaManual = async (id) => (await request('POST', `/api/activities/${encodeURIComponent(id)}/strava/manual`)).data;
+export const sendToStrava = async (id) => (await request('POST', `/api/activities/${encodeURIComponent(id)}/strava`)).data;
 
 // Rejet définitif : fichier illisible, ou refus du serveur hors session expirée.
 const isRejection = (e) => e instanceof UnsupportedFileError

@@ -53,3 +53,13 @@ Vérification : dans une fenêtre de navigation privée, ouvre `https://atelier-
 | « Session expirée » | Recharge la page pour te reconnecter à Access. |
 | « Atelier Fitness » absent du menu Partager | L'appli n'est pas installée (4.3), ou ouvre-la une fois puis réessaie. |
 | Partage sans réseau | Le fichier reste dans l'écran Import, il partira quand tu touches Importer avec du réseau. |
+
+## Strava
+
+**Aujourd'hui (gratuit)** : sur la fiche d'une séance, **Envoyer sur Strava** télécharge le fichier d'origine et ouvre `strava.com/upload/select` ; on choisit le fichier, on enregistre, puis **C'est fait** marque la séance « Strava ✓ ».
+
+**Envoi automatique (si abonnement Strava)** : depuis juin 2026, l'API Strava est réservée aux abonnés. Le pont est déjà codé (`worker/strava.js`) et s'active ainsi :
+1. Avec l'abonnement actif, `strava.com/settings/api` → créer l'application : site `https://atelier-fitness.chassard.workers.dev`, domaine de rappel `atelier-fitness.chassard.workers.dev`.
+2. Ajouter `STRAVA_CLIENT_ID = "<Client ID>"` dans `[vars]` de `wrangler.toml`.
+3. Cloudflare → Workers & Pages → `atelier-fitness` → Settings → Variables and Secrets → **Add** → type **Secret**, nom `STRAVA_CLIENT_SECRET`, valeur = Client Secret.
+4. Dans l'appli : Réglages → Strava → **Connecter Strava**. Les nouvelles séances partent alors seules (option désactivable), et le poids Strava suit les pesées.

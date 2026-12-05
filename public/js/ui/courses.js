@@ -1,8 +1,10 @@
 // Écran Courses : liste des séances et détail (carte, temps au km, zones de FC).
-import { getActivities, getActivity, getSettings, getWeights } from '../api.js';
+import { getActivities, getActivity, getSettings, getWeights, getStrava, sendToStrava, markStravaManual } from '../api.js';
 import { formatDuration, formatPace, hrZones, goalProgress } from '../stats.js';
 import { fcMaxOf } from '../profile.js';
 import { routePath } from '../route.js';
+
+const ON_STRAVA = ['sent', 'duplicate', 'manual'];
 import { esc, fmtDate, fmtKm, fmtNum, SPORT_LABELS, errorBox, loadScript, loadCss, cssVar } from './dom.js';
 
 const ZONE_LABELS = ['Récup', 'Endurance', 'Tempo', 'Seuil', 'Max'];
@@ -12,7 +14,7 @@ function line(a) {
   const hr = a.avgHr ? `FC ${a.avgHr}${a.maxHr ? `/${a.maxHr}` : ''}` : '';
   const dplus = a.ascentM ? `D+ ${Math.round(a.ascentM)} m` : '';
   return `<div class="card list-item" data-id="${esc(a.id)}">
-    <div class="row"><b class="num" style="font-size:1.15rem">${fmtKm(a.distanceM)}</b><span class="muted">${SPORT_LABELS[a.sport]} · ${fmtDate(a.startTs)}</span></div>
+    <div class="row"><b class="num" style="font-size:1.15rem">${fmtKm(a.distanceM)}</b><span class="muted">${ON_STRAVA.includes(String(a.stravaStatus).split(':')[0]) ? 'Strava ✓ · ' : ''}${SPORT_LABELS[a.sport]} · ${fmtDate(a.startTs)}</span></div>
     <div class="row soft"><span>${formatDuration(a.durationS)}${a.sport === 'running' ? ` · ${pace}` : ''}</span><span>${[hr, dplus].filter(Boolean).join(' · ')}</span></div>
   </div>`;
 }
@@ -56,7 +58,7 @@ function lastCard(a, settings) {
   const when = `${fmtDate(a.startTs, { weekday: 'long', day: 'numeric', month: 'short' })} · ${new Date(a.startTs).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
   const stat = (label, v) => `<div><div class="muted" style="font-size:.75rem">${label}</div><div class="num" style="font-size:1.35rem;font-weight:600">${v}</div></div>`;
   return `<div class="card list-item" data-id="${esc(a.id)}">
-    <div class="row" style="align-items:center;margin-bottom:12px"><span class="muted">Dernière séance · ${when}</span><span class="pill">${SPORT_LABELS[a.sport]}</span></div>
+    <div class="row" style="align-items:center;margin-bottom:12px"><span class="muted">Dernière séance · ${when}</span><span class="pill">${ON_STRAVA.includes(String(a.stravaStatus).split(':')[0]) ? 'Strava ✓ · ' : ''}${SPORT_LABELS[a.sport]}</span></div>
     <div class="hero" style="gap:14px">
       ${path ? `<svg class="route" width="96" height="72" viewBox="0 0 96 72" aria-hidden="true"><path d="${path}"/></svg>` : ''}
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;flex:1">
@@ -100,6 +102,65 @@ async function drawMap(el, points) {
   map.fitBounds(line.getBounds(), { padding: [12, 12] });
 }
 
+const stravaLink = (sid) => `<a href="https://www.strava.com/activities/${encodeURIComponent(sid)}" target="_blank" rel="noopener">Voir sur Strava</a>`;
+
+// Carte Strava d'une séance : état de l'envoi + bouton Envoyer / Réessayer.
+function stravaBox(st, stravaId) {
+  const [code, ...rest] = String(st ?? '').split(':');
+  const err = rest.join(':');
+  if (code === 'sent') return `<div class="row"><span>Envoyée sur Strava ✓</span>${stravaLink(stravaId)}</div>`;
+  if (code === 'duplicate') return `<div class="row"><span>Déjà sur Strava</span>${stravaId ? stravaLink(stravaId) : ''}</div>`;
+  const label = code === 'pending' ? 'Strava traite encore le fichier.' : code === 'error' ? `Échec de l'envoi : ${esc(err)}` : 'Pas encore envoyée sur Strava.';
+  const btn = code === 'pending' ? 'Vérifier' : code === 'error' ? 'Réessayer' : 'Envoyer sur Strava';
+  return `<div class="soft" style="margin-bottom:10px">${label}</div><button type="button" id="toStrava">${btn}</button>`;
+}
+
+// Sans API Strava (réservée aux abonnés) : on télécharge le fichier et on ouvre la page d'import Strava.
+function mountManual(box, a) {
+  const draw = (status) => {
+    if (ON_STRAVA.includes(String(status).split(':')[0])) {
+      box.innerHTML = `<div class="row"><span>Sur Strava ✓</span>${a.stravaId && status !== 'manual' ? stravaLink(a.stravaId) : ''}</div>`;
+      return;
+    }
+    if (!a.hasRaw) { box.innerHTML = '<div class="muted">Pas de fichier d\'origine pour cette séance : envoi sur Strava impossible.</div>'; return; }
+    box.innerHTML = `<div class="soft" style="margin-bottom:10px">Pas encore sur Strava.</div>
+      <button type="button" id="toStrava">Envoyer sur Strava</button>`;
+    box.querySelector('#toStrava').onclick = () => {
+      const dl = document.createElement('a');
+      dl.href = `/api/activities/${encodeURIComponent(a.id)}/raw`;
+      dl.download = '';
+      document.body.append(dl); dl.click(); dl.remove();
+      window.open('https://www.strava.com/upload/select', '_blank', 'noopener');
+      box.innerHTML = `<div class="soft" style="line-height:1.5">
+          Le fichier de la séance est dans tes <b>Téléchargements</b>, et la page d'import Strava s'est ouverte :
+          <b>Choisir un fichier</b>, sélectionne-le, puis <b>Enregistrer</b>.<br>
+          <span class="muted">Sur téléphone, si Strava ne propose pas l'import : menu ⋮ › Version pour ordinateur.</span></div>
+        <div class="actions"><button type="button" id="done">C'est fait</button>
+          <a class="muted" href="https://www.strava.com/upload/select" target="_blank" rel="noopener" style="align-self:center">Rouvrir Strava</a></div>`;
+      box.querySelector('#done').onclick = async () => {
+        try { draw((await markStravaManual(a.id)).stravaStatus); } catch (e) { box.innerHTML = errorBox(e); }
+      };
+    };
+  };
+  draw(a.stravaStatus);
+}
+
+async function mountStrava(box, a) {
+  const st = await getStrava().catch(() => null);
+  if (!st?.connected) { mountManual(box, a); return; }
+  const draw = (status, sid) => {
+    box.innerHTML = stravaBox(status, sid);
+    const b = box.querySelector('#toStrava');
+    if (!b) return;
+    b.onclick = async () => {
+      b.disabled = true; b.textContent = 'Envoi…';
+      try { const r = await sendToStrava(a.id); draw(r.stravaStatus, r.stravaId); }
+      catch (e) { box.innerHTML = errorBox(e); }
+    };
+  };
+  draw(a.stravaStatus, a.stravaId);
+}
+
 async function renderDetail(view, id) {
   let a; let settings;
   try { [a, settings] = await Promise.all([getActivity(id), getSettings()]); } catch (e) { view.innerHTML = errorBox(e); return; }
@@ -116,11 +177,13 @@ async function renderDetail(view, id) {
       <div class="stat">FC moy / max<b>${a.avgHr ?? '–'} / ${a.maxHr ?? '–'}</b></div>
       <div class="stat">D+<b>${a.ascentM != null ? `${Math.round(a.ascentM)} m` : '–'}</b></div>
     </div>
+    <div class="card" id="stravaBox"><span class="muted">Strava…</span></div>
     ${a.track.points?.length ? '<div id="map" class="map"></div>' : '<p class="muted">Séance sans GPS : pas de carte.</p>'}
     ${zTotal ? `<h2>Zones de FC</h2><div class="card">${zonesBar(zones)}
       <table>${zones.map((s, i) => `<tr><td>Z${i + 1} ${ZONE_LABELS[i]}</td><td>${formatDuration(s)}</td><td>${Math.round((s / zTotal) * 100)} %</td></tr>`).join('')}</table></div>` : ''}
     ${a.splits.length ? `<h2>Temps au km</h2><div class="card"><table><tr><th>Km</th><th>Temps</th><th>FC</th></tr>
       ${a.splits.map((s) => `<tr><td>${s.km}</td><td>${formatPace(s.durationS).replace('/km', '')}</td><td>${s.avgHr ?? '–'}</td></tr>`).join('')}</table></div>` : ''}`;
+  mountStrava(view.querySelector('#stravaBox'), a);
   if (a.track.points?.length) drawMap(view.querySelector('#map'), a.track.points).catch(() => { view.querySelector('#map').outerHTML = '<p class="muted">Carte indisponible hors ligne.</p>'; });
 }
 
