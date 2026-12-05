@@ -42,6 +42,15 @@ describe('détails de séance', () => {
     expect(row.has_gps).toBe(1);
   });
 
+  test('course sans GPS et sans type connu → tapis par défaut ; extérieur déclaré conservé', async () => {
+    const id = await post({}, { points: [], hrSamples: [] });
+    let a = (await (await call('GET', '/api/activities')).json()).find((x) => x.id === id);
+    expect(a.runType).toBe('treadmill');
+    const id2 = await post({ indoor: false, startTs: T + 1e7 }, { points: [], hrSamples: [] });
+    a = (await (await call('GET', '/api/activities')).json()).find((x) => x.id === id2);
+    expect(a.runType).toBe('outdoor');
+  });
+
   test('valeurs invalides refusées', async () => {
     const fd = new FormData();
     fd.set('summary', JSON.stringify({ sport: 'running', startTs: T, durationS: 1800, distanceM: 5000, steps: -3 }));

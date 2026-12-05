@@ -15,7 +15,7 @@ function validSummary(s) {
 
 const bool = (v) => (v == null ? null : Boolean(v));
 
-// Type de course : extérieur (toujours avec GPS), tapis, ou pente sur tapis.
+// Type de course : extérieur (toujours avec GPS, ou déclaré), tapis (par défaut sans GPS), ou pente sur tapis.
 const RUN_TYPES = ['outdoor', 'treadmill', 'incline'];
 function runType(r) {
   if (r.sport !== 'running') return null;
@@ -23,7 +23,7 @@ function runType(r) {
   if (r.incline_pct != null) return 'incline';
   if (r.indoor === 1) return 'treadmill';
   if (r.indoor === 0) return 'outdoor';
-  return null;
+  return 'treadmill'; // pas de GPS ni de type déclaré : en salle
 }
 
 const toApi = (r) => ({
