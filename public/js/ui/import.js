@@ -33,7 +33,7 @@ export async function render(view) {
     <h2>Historique Strava</h2>
     <div class="card">
       <p class="soft" style="margin-top:0">Choisis ton archive Strava (ou le petit zip fait par le script d'extraction). Les séances déjà dans l'appli sont ignorées ; les autres sont marquées « déjà sur Strava ».</p>
-      <label for="since">À partir du</label><input id="since" type="date" value="${new Date().getFullYear()}-01-01">
+      <label for="since">À partir du (vide = tout l'historique)</label><input id="since" type="date" value="">
       <div class="actions"><label class="btn" style="margin:0">Choisir le zip Strava<input id="zip" type="file" accept=".zip" hidden></label></div>
       <div id="histOut"></div>
     </div>
