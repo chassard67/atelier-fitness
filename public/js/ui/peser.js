@@ -4,7 +4,8 @@ import { decideWeighing } from '../weighing.js';
 import { computeBodyComposition } from '../bodycomp.js';
 import { getSettings, getWeights, saveWeight } from '../api.js';
 import { ageAt, profileComplete } from '../profile.js';
-import { esc, fmtNum, errorBox } from './dom.js';
+import { esc, fmtNum, fmtDate, errorBox } from './dom.js';
+import { weightBlockHtml, drawWeightBlock } from './poids.js';
 
 let activeScan = null;
 const stopScan = () => { activeScan?.stop(); activeScan = null; };
@@ -105,6 +106,20 @@ function manualForm(view, settings, last) {
   };
 }
 
+const recent90 = (weights) => { const from = Date.now() - 90 * 864e5; return weights.filter((w) => w.ts >= from); };
+
+// Dernières mesures : date, poids, écart avec la précédente, masse grasse.
+function recentHtml(weights) {
+  if (!weights.length) return '';
+  const rows = weights.slice(-8).reverse().map((w, i, arr) => {
+    const prev = weights[weights.length - 2 - i];
+    const d = prev ? Math.round((w.weightKg - prev.weightKg) * 10) / 10 : null;
+    return `<tr><td>${fmtDate(w.ts, { weekday: 'short', day: 'numeric', month: 'short' })}</td><td><b>${fmtNum(w.weightKg, 1)} kg</b></td>
+      <td class="muted">${d == null ? '' : `${d > 0 ? '+' : d < 0 ? '−' : ''}${fmtNum(Math.abs(d), 1)}`}</td><td>${w.fatPct != null ? `${fmtNum(w.fatPct, 1)} %` : '–'}</td></tr>`;
+  }).join('');
+  return `<h2>Dernières mesures</h2><div class="card"><table><tr><th>Date</th><th>Poids</th><th>Écart</th><th>Graisse</th></tr>${rows}</table></div>`;
+}
+
 export async function render(view) {
   stopScan();
   let settings; let weights;
@@ -119,7 +134,11 @@ export async function render(view) {
       <div id="out"></div>
       <div class="actions"><button id="start">Peser</button><button id="showManual" class="secondary">Saisie manuelle</button></div>
     </div>
-    <div id="manual"></div>`;
+    <div id="manual"></div>
+    ${recentHtml(weights)}
+    <h2>Évolution (90 derniers jours)</h2>
+    ${weightBlockHtml(recent90(weights))}`;
+  drawWeightBlock(view, recent90(weights), settings.goals?.targetWeightKg).catch(() => {});
   view.querySelector('#start').onclick = () => startWeighing(view, settings, last, false);
   view.querySelector('#showManual').onclick = () => manualForm(view, settings, last);
 }

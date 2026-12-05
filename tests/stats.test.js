@@ -80,3 +80,93 @@ test('formats', () => {
   expect(formatDuration(3252)).toBe('0:54:12');
   expect(formatDuration(7600)).toBe('2:06:40');
 });
+
+import { parsePace, parseDuration, zoneRanges, paceBarsSvg } from '../public/js/stats.js';
+
+describe('saisies de correction', () => {
+  test("allure « 5:24 », « 5'24 » ou « 5.5 » → secondes par km", () => {
+    expect(parsePace('5:24')).toBe(324);
+    expect(parsePace("5'24")).toBe(324);
+    expect(parsePace('5:24/km')).toBe(324);
+    expect(parsePace('5.5')).toBe(330);
+    expect(parsePace('abc')).toBeNull();
+    expect(parsePace('5:75')).toBeNull();
+  });
+  test('durée « 46:31 » ou « 1:02:03 » → secondes', () => {
+    expect(parseDuration('46:31')).toBe(2791);
+    expect(parseDuration('1:02:03')).toBe(3723);
+    expect(parseDuration('0:00')).toBeNull();
+    expect(parseDuration('x')).toBeNull();
+  });
+});
+
+describe('zones de FC', () => {
+  test('plages en bpm selon la FC max (50/60/70/80/90 %)', () => {
+    expect(zoneRanges(180)).toEqual([[90, 107], [108, 125], [126, 143], [144, 161], [162, 180]]);
+  });
+});
+
+describe('graphe de rythme', () => {
+  test('une barre par km, la plus rapide est la plus haute', () => {
+    const svg = paceBarsSvg([{ km: 1, durationS: 340 }, { km: 2, durationS: 310 }, { km: 3, durationS: 330 }], 200, 60);
+    const heights = [...svg.matchAll(/<rect[^>]* height="([\d.]+)"/g)].map((m) => Number(m[1]));
+    expect(heights).toHaveLength(3);
+    expect(Math.max(...heights)).toBe(heights[1]);
+    expect(svg).toContain('5:10');
+  });
+  test('sans tours : vide', () => {
+    expect(paceBarsSvg([], 200, 60)).toBe('');
+  });
+});
+
+import { periodGoal } from '../public/js/stats.js';
+
+describe('objectif d\'une période (mois ou année)', () => {
+  const now = new Date(2026, 11, 5, 14); // 5 décembre 2026
+  test('mois passé atteint / manqué', () => {
+    expect(periodGoal({ doneKm: 64, targetKm: 60, start: new Date(2026, 10, 1), end: new Date(2026, 11, 1), now }))
+      .toMatchObject({ status: 'reached', pct: 107 });
+    expect(periodGoal({ doneKm: 42.5, targetKm: 60, start: new Date(2026, 9, 1), end: new Date(2026, 10, 1), now }))
+      .toMatchObject({ status: 'missed', pct: 71, missingKm: 17.5 });
+  });
+  test('mois en cours : reste à faire et jours restants', () => {
+    expect(periodGoal({ doneKm: 10, targetKm: 60, start: new Date(2026, 11, 1), end: new Date(2027, 0, 1), now }))
+      .toMatchObject({ status: 'ongoing', missingKm: 50, daysLeft: 27 });
+    expect(periodGoal({ doneKm: 61, targetKm: 60, start: new Date(2026, 11, 1), end: new Date(2027, 0, 1), now }).status).toBe('reached');
+  });
+  test('sans objectif', () => {
+    expect(periodGoal({ doneKm: 10, targetKm: null, start: new Date(2026, 11, 1), end: new Date(2027, 0, 1), now }).status).toBe('none');
+  });
+});
+
+import { yearGrid, monthGrid } from '../public/js/stats.js';
+
+describe('grilles de régularité', () => {
+  const acts = [
+    { sport: 'running', startTs: new Date(2026, 0, 1, 10).getTime(), distanceM: 5000 }, // jeudi 1er janvier
+    { sport: 'running', startTs: new Date(2026, 0, 1, 18).getTime(), distanceM: 3000 },
+    { sport: 'running', startTs: new Date(2026, 0, 5, 10).getTime(), distanceM: 8000 }, // lundi 5
+    { sport: 'cycling', startTs: new Date(2026, 0, 6, 10).getTime(), distanceM: 30000 },
+  ];
+  test('année : une case par jour, colonne = semaine (lundi en haut), sans décalage', () => {
+    const g = yearGrid(acts, 2026);
+    expect(g.cells).toHaveLength(365);
+    const jan1 = g.cells[0];
+    expect(jan1).toMatchObject({ col: 0, row: 3, km: 8 }); // jeudi = 4e ligne
+    expect(g.cells[4]).toMatchObject({ col: 1, row: 0, km: 8 }); // lundi 5 : nouvelle colonne, 1re ligne
+    expect(g.cells[5].km).toBe(0); // le vélo ne compte pas
+    for (const c of g.cells) {
+      expect(c.row).toBe((new Date(c.date).getDay() + 6) % 7);
+    }
+    expect(g.cols).toBe(53);
+    expect(g.monthCols[1]).toBe(4); // février commence dans la 5e colonne
+  });
+  test('mois : semaines lundi → dimanche, cases vides avant le 1er', () => {
+    const g = monthGrid(acts, 2026, 0);
+    expect(g[0].slice(0, 3)).toEqual([null, null, null]);
+    expect(g[0][3]).toMatchObject({ day: 1, km: 8, runs: 2 });
+    expect(g[1][0]).toMatchObject({ day: 5, km: 8, runs: 1 });
+    expect(g.every((w) => w.length === 7)).toBe(true);
+    expect(g.flat().filter(Boolean)).toHaveLength(31);
+  });
+});

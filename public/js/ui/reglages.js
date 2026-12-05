@@ -15,10 +15,21 @@ function themeCard() {
     <h2 style="margin-top:0">Apparence</h2>
     <div class="seg" role="group" aria-label="Thème">${THEMES.map(([v, l]) => `<button type="button" data-theme-choice="${v}" aria-pressed="${v === cur}">${l}</button>`).join('')}</div>
     <p class="muted" style="margin:8px 2px 0">Auto suit le mode jour/nuit du téléphone.</p>
+    <label>Animation au lancement</label>
+    <div class="seg" style="grid-template-columns:repeat(2,1fr)" role="group" aria-label="Animation au lancement">
+      <button type="button" data-splash="on" aria-pressed="${splashOn()}">Oui</button><button type="button" data-splash="off" aria-pressed="${!splashOn()}">Non</button></div>
   </div>`;
 }
 
+const splashOn = () => { try { return localStorage.getItem('splash') !== 'off'; } catch { return true; } };
+
 function bindTheme(view) {
+  for (const b of view.querySelectorAll('[data-splash]')) {
+    b.addEventListener('click', () => {
+      try { localStorage.setItem('splash', b.dataset.splash); } catch { /* stockage indisponible */ }
+      for (const o of view.querySelectorAll('[data-splash]')) o.setAttribute('aria-pressed', String(o === b));
+    });
+  }
   for (const b of view.querySelectorAll('[data-theme-choice]')) {
     b.addEventListener('click', () => {
       setThemePref(b.dataset.themeChoice);

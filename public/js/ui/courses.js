@@ -1,11 +1,19 @@
 // Écran Courses : liste des séances et détail (carte, temps au km, zones de FC).
-import { getActivities, getActivity, getSettings, getWeights, getStrava, sendToStrava, markStravaManual } from '../api.js';
-import { formatDuration, formatPace, hrZones, goalProgress } from '../stats.js';
+import { getActivities, getActivity, getSettings, getWeights, getStrava, sendToStrava, markStravaManual, patchActivity } from '../api.js';
+import { formatDuration, formatPace, hrZones, goalProgress, parsePace, parseDuration, zoneRanges, paceBarsSvg } from '../stats.js';
 import { fcMaxOf } from '../profile.js';
-import { routePath } from '../route.js';
+import { esc, fmtDate, fmtKm, fmtNum, SPORT_LABELS, errorBox, loadScript, loadCss, cssVar } from './dom.js';
+import { hrChart, elevationChart } from './charts.js';
 
 const ON_STRAVA = ['sent', 'duplicate', 'manual'];
-import { esc, fmtDate, fmtKm, fmtNum, SPORT_LABELS, errorBox, loadScript, loadCss, cssVar } from './dom.js';
+const GPS_ICON = '<svg class="ico" viewBox="0 0 24 24" role="img" aria-label="Tracé GPS"><path d="M12 21s-6-5.6-6-11a6 6 0 1 1 12 0c0 5.4-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg>';
+
+// « Course sur tapis » / « Course en extérieur » quand on sait où elle a eu lieu.
+function sportLabel(a) {
+  if (a.sport === 'running' && a.indoor === true) return 'Course sur tapis';
+  if (a.sport === 'running' && a.indoor === false) return 'Course en extérieur';
+  return SPORT_LABELS[a.sport];
+}
 
 const ZONE_LABELS = ['Récup', 'Endurance', 'Tempo', 'Seuil', 'Max'];
 
@@ -14,17 +22,20 @@ function line(a) {
   const hr = a.avgHr ? `FC ${a.avgHr}${a.maxHr ? `/${a.maxHr}` : ''}` : '';
   const dplus = a.ascentM ? `D+ ${Math.round(a.ascentM)} m` : '';
   return `<div class="card list-item" data-id="${esc(a.id)}">
-    <div class="row"><b class="num" style="font-size:1.15rem">${fmtKm(a.distanceM)}</b><span class="muted">${ON_STRAVA.includes(String(a.stravaStatus).split(':')[0]) ? 'Strava ✓ · ' : ''}${SPORT_LABELS[a.sport]} · ${fmtDate(a.startTs)}</span></div>
+    <div class="row"><b class="num" style="font-size:1.15rem;display:flex;align-items:center;gap:6px">${fmtKm(a.distanceM)}${a.hasGps ? GPS_ICON : ''}</b><span class="muted">${ON_STRAVA.includes(String(a.stravaStatus).split(':')[0]) ? 'Strava ✓ · ' : ''}${sportLabel(a)} · ${fmtDate(a.startTs)}</span></div>
     <div class="row soft"><span>${formatDuration(a.durationS)}${a.sport === 'running' ? ` · ${pace}` : ''}</span><span>${[hr, dplus].filter(Boolean).join(' · ')}</span></div>
   </div>`;
 }
 
 const ZONE_SHARES = (a, settings) => hrZones(a.track?.hrSamples ?? [], fcMaxOf(settings));
 
-function zonesBar(zones) {
+
+function zonesBar(zones, { legend = false } = {}) {
   const total = zones.reduce((x, y) => x + y, 0);
   if (!total) return '';
-  return `<div class="zones" role="img" aria-label="Zones de FC">${zones.map((s, i) => (s ? `<div style="flex:${s};background:var(--z${i + 1})" title="${ZONE_LABELS[i]}"></div>` : '')).join('')}</div>`;
+  const bar = `<div class="zones" role="img" aria-label="Répartition du temps par zone de FC">${zones.map((s, i) => (s ? `<div style="flex:${s};background:var(--z${i + 1})" title="Z${i + 1} ${ZONE_LABELS[i]}"></div>` : '')).join('')}</div>`;
+  if (!legend) return bar;
+  return `${bar}<div class="zleg">${ZONE_LABELS.map((l, i) => `<span><i style="background:var(--z${i + 1})"></i>Z${i + 1}</span>`).join('')}</div>`;
 }
 
 // Anneau de progression (objectif du mois).
@@ -54,18 +65,16 @@ function monthCard(activities, settings) {
 
 function lastCard(a, settings) {
   const pace = a.distanceM > 0 ? formatPace(a.durationS / (a.distanceM / 1000)).replace('/km', '') : '–';
-  const path = routePath(a.track?.points, 96, 72, 8);
+  const bars = paceBarsSvg(a.splits ?? [], 220, 64);
   const when = `${fmtDate(a.startTs, { weekday: 'long', day: 'numeric', month: 'short' })} · ${new Date(a.startTs).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
-  const stat = (label, v) => `<div><div class="muted" style="font-size:.75rem">${label}</div><div class="num" style="font-size:1.35rem;font-weight:600">${v}</div></div>`;
+  const stat = (label, v) => `<div><div class="muted" style="font-size:.75rem">${label}</div><div class="num" style="font-size:1.15rem;font-weight:600">${v}</div></div>`;
   return `<div class="card list-item" data-id="${esc(a.id)}">
-    <div class="row" style="align-items:center;margin-bottom:12px"><span class="muted">Dernière séance · ${when}</span><span class="pill">${ON_STRAVA.includes(String(a.stravaStatus).split(':')[0]) ? 'Strava ✓ · ' : ''}${SPORT_LABELS[a.sport]}</span></div>
-    <div class="hero" style="gap:14px">
-      ${path ? `<svg class="route" width="96" height="72" viewBox="0 0 96 72" aria-hidden="true"><path d="${path}"/></svg>` : ''}
-      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;flex:1">
-        ${stat('Distance', fmtKm(a.distanceM, 2))}${stat('Allure', pace)}${stat('Durée', formatDuration(a.durationS))}${stat('FC moy.', a.avgHr ?? '–')}
-      </div>
+    <div class="row" style="align-items:center;margin-bottom:12px"><span class="muted">Dernière séance · ${when}</span><span class="pill" style="white-space:nowrap">${ON_STRAVA.includes(String(a.stravaStatus).split(':')[0]) ? 'Strava ✓ · ' : ''}${a.sport === 'running' && a.indoor != null ? (a.indoor ? 'Tapis' : 'Extérieur') : SPORT_LABELS[a.sport]}</span></div>
+    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px">
+      ${stat('Distance', fmtKm(a.distanceM, 2))}${stat('Allure', pace)}${stat('Durée', formatDuration(a.durationS))}${stat('FC moy.', a.avgHr ?? '–')}
     </div>
-    ${zonesBar(ZONE_SHARES(a, settings))}
+    ${bars ? `<div class="muted" style="font-size:.75rem;margin:12px 0 4px">Rythme au km</div>${bars}` : ''}
+    ${zonesBar(ZONE_SHARES(a, settings), { legend: true })}
   </div>`;
 }
 
@@ -161,30 +170,93 @@ async function mountStrava(box, a) {
   draw(a.stravaStatus, a.stravaId);
 }
 
+// Formulaire de correction : distance, allure ou durée (liées entre elles), tapis/extérieur.
+function editForm(a) {
+  const paceS = a.distanceM > 0 ? a.durationS / (a.distanceM / 1000) : null;
+  return `<div class="card" id="editBox">
+    <h2 style="margin-top:0">Corriger la séance</h2>
+    <p class="muted" style="margin-top:0">Modifie la distance ou l'allure : l'autre est recalculée avec la durée. Modifier la durée garde la distance.</p>
+    <label for="eDist">Distance (km)</label><input id="eDist" inputmode="decimal" value="${fmtNum(a.distanceM / 1000, 2)}">
+    <label for="ePace">Allure (min:s par km)</label><input id="ePace" inputmode="text" value="${paceS ? formatPace(paceS).replace('/km', '') : ''}">
+    <label for="eDur">Durée (h:mm:ss)</label><input id="eDur" inputmode="text" value="${formatDuration(a.durationS)}">
+    ${a.sport === 'running' ? `<label>Lieu</label><div class="seg" style="grid-template-columns:repeat(2,1fr)" role="group" aria-label="Lieu">
+      <button type="button" data-indoor="false" aria-pressed="${a.indoor === false}">Extérieur</button><button type="button" data-indoor="true" aria-pressed="${a.indoor === true}">Tapis</button></div>` : ''}
+    <div class="actions"><button type="button" id="eSave">Enregistrer</button><button type="button" class="secondary" id="eCancel">Annuler</button></div>
+    <div id="eOut"></div>
+    <p class="muted" style="margin-bottom:0">Le fichier envoyé sur Strava reste celui de la montre : corrige aussi la distance sur Strava si besoin.</p>
+  </div>`;
+}
+
+function bindEdit(view, a, rerender) {
+  const $ = (sel) => view.querySelector(sel);
+  const num = (v) => Number(String(v).replace(',', '.'));
+  let dur = a.durationS; let indoor = a.indoor;
+  $('#eDist').oninput = () => { const km = num($('#eDist').value); if (km > 0) $('#ePace').value = formatPace(dur / km).replace('/km', ''); };
+  $('#ePace').oninput = () => { const p = parsePace($('#ePace').value); if (p) $('#eDist').value = fmtNum(dur / p, 2); };
+  $('#eDur').oninput = () => { const d = parseDuration($('#eDur').value); const km = num($('#eDist').value); if (d) { dur = d; if (km > 0) $('#ePace').value = formatPace(d / km).replace('/km', ''); } };
+  for (const b of view.querySelectorAll('[data-indoor]')) {
+    b.onclick = () => { indoor = b.dataset.indoor === 'true'; for (const o of view.querySelectorAll('[data-indoor]')) o.setAttribute('aria-pressed', String(o === b)); };
+  }
+  $('#eCancel').onclick = () => $('#editBox').remove();
+  $('#eSave').onclick = async () => {
+    const km = num($('#eDist').value); const d = parseDuration($('#eDur').value);
+    if (!(km > 0) || !d) { $('#eOut').innerHTML = '<div class="msg bad">Distance ou durée invalide.</div>'; return; }
+    const patch = {};
+    if (Math.abs(km * 1000 - a.distanceM) >= 1) patch.distanceM = Math.round(km * 1000);
+    if (d !== Math.round(a.durationS)) patch.durationS = d;
+    if (indoor != null && indoor !== a.indoor) patch.indoor = indoor;
+    if (!Object.keys(patch).length) { $('#editBox').remove(); return; }
+    try { await patchActivity(a.id, patch); rerender(); } catch (e) { $('#eOut').innerHTML = errorBox(e); }
+  };
+}
+
 async function renderDetail(view, id) {
   let a; let settings;
   try { [a, settings] = await Promise.all([getActivity(id), getSettings()]); } catch (e) { view.innerHTML = errorBox(e); return; }
-  const zones = hrZones(a.track.hrSamples ?? [], fcMaxOf(settings));
+  const fcMax = fcMaxOf(settings);
+  const zones = hrZones(a.track.hrSamples ?? [], fcMax);
   const zTotal = zones.reduce((x, y) => x + y, 0);
+  const ranges = zoneRanges(fcMax);
   const pace = a.distanceM > 0 ? formatPace(a.durationS / (a.distanceM / 1000)) : '–';
+  const alt = a.track.altSamples ?? [];
+  const hasAlt = alt.length > 1 && Math.max(...alt.map((p) => p[2])) - Math.min(...alt.map((p) => p[2])) >= 1;
   view.innerHTML = `
     <a href="#courses" class="muted">← Toutes les séances</a>
-    <h2 style="margin-top:12px">${SPORT_LABELS[a.sport]} du ${fmtDate(a.startTs, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h2>
+    <div class="row" style="margin:12px 4px 8px;align-items:center">
+      <h2 style="margin:0">${sportLabel(a)} du ${fmtDate(a.startTs, { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
+      <button type="button" class="secondary" id="editBtn" style="padding:8px 14px;font-size:.85rem">Corriger</button>
+    </div>
+    ${a.edited ? '<p class="muted" style="margin:0 4px 8px">Distance ou durée corrigée à la main.</p>' : ''}
+    <div id="editSlot"></div>
     <div class="card grid">
       <div class="stat">Distance<b>${fmtKm(a.distanceM, 2)}</b></div>
       <div class="stat">Durée<b>${formatDuration(a.durationS)}</b></div>
       <div class="stat">Allure<b>${pace}</b></div>
       <div class="stat">FC moy / max<b>${a.avgHr ?? '–'} / ${a.maxHr ?? '–'}</b></div>
       <div class="stat">D+<b>${a.ascentM != null ? `${Math.round(a.ascentM)} m` : '–'}</b></div>
+      <div class="stat">Pas<b>${a.steps != null ? a.steps.toLocaleString('fr-FR') : '–'}</b></div>
+      <div class="stat">Foulée moy.<b>${a.strideM != null ? `${fmtNum(a.strideM, 2)} m` : '–'}</b></div>
+      ${a.sport === 'running' ? `<div class="stat">Lieu<b>${a.indoor === true ? 'Tapis' : a.indoor === false ? 'Extérieur' : '–'}</b></div>` : ''}
     </div>
     <div class="card" id="stravaBox"><span class="muted">Strava…</span></div>
-    ${a.track.points?.length ? '<div id="map" class="map"></div>' : '<p class="muted">Séance sans GPS : pas de carte.</p>'}
+    ${a.track.points?.length ? '<div id="map" class="map"></div>' : ''}
+    ${a.track.hrSamples?.length ? '<h2>Fréquence cardiaque</h2><div class="card"><div class="chart"><canvas id="hrChart"></canvas></div></div>' : ''}
     ${zTotal ? `<h2>Zones de FC</h2><div class="card">${zonesBar(zones)}
-      <table>${zones.map((s, i) => `<tr><td>Z${i + 1} ${ZONE_LABELS[i]}</td><td>${formatDuration(s)}</td><td>${Math.round((s / zTotal) * 100)} %</td></tr>`).join('')}</table></div>` : ''}
-    ${a.splits.length ? `<h2>Temps au km</h2><div class="card"><table><tr><th>Km</th><th>Temps</th><th>FC</th></tr>
+      <table><tr><th>Zone</th><th>Plage</th><th>Temps</th><th>%</th></tr>${zones.map((s, i) => `<tr><td><span class="sw" style="background:var(--z${i + 1})"></span>Z${i + 1} ${ZONE_LABELS[i]}</td><td>${ranges[i][0]}–${ranges[i][1]}</td><td>${formatDuration(s)}</td><td>${Math.round((s / zTotal) * 100)} %</td></tr>`).join('')}</table>
+      <p class="muted" style="margin:8px 0 0">Plages calculées sur une FC max de ${fcMax} bpm (modifiable dans Réglages).</p></div>` : ''}
+    ${hasAlt ? '<h2>Dénivelé</h2><div class="card"><div class="chart"><canvas id="altChart"></canvas></div></div>' : ''}
+    ${a.splits.length ? `<h2>Temps au km</h2><div class="card">${paceBarsSvg(a.splits, 320, 70)}<table style="margin-top:8px"><tr><th>Km</th><th>Temps</th><th>FC</th></tr>
       ${a.splits.map((s) => `<tr><td>${s.km}</td><td>${formatPace(s.durationS).replace('/km', '')}</td><td>${s.avgHr ?? '–'}</td></tr>`).join('')}</table></div>` : ''}`;
+  view.querySelector('#editBtn').onclick = () => {
+    const slot = view.querySelector('#editSlot');
+    if (slot.firstChild) { slot.innerHTML = ''; return; }
+    slot.innerHTML = editForm(a);
+    bindEdit(view, a, () => renderDetail(view, id));
+  };
   mountStrava(view.querySelector('#stravaBox'), a);
   if (a.track.points?.length) drawMap(view.querySelector('#map'), a.track.points).catch(() => { view.querySelector('#map').outerHTML = '<p class="muted">Carte indisponible hors ligne.</p>'; });
+  if (a.track.hrSamples?.length) hrChart(view.querySelector('#hrChart'), a.track.hrSamples, fcMax).catch(() => {});
+  if (hasAlt) elevationChart(view.querySelector('#altChart'), alt).catch(() => {});
 }
 
 export async function render(view, [id] = []) {

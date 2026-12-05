@@ -59,19 +59,39 @@ function splitsFrom(samples) {
   return splits;
 }
 
-function finish({ format, sport, startTs, durationS, distanceM, ascentM, avgHr, maxHr, samples, gpsPoints }) {
+// Pas et longueur de pas. Le FIT compte en principe des foulées (1 foulée = 2 pas), mais certaines montres
+// y mettent déjà des pas : on garde la lecture qui donne une longueur de pas plausible.
+export function stepsAndStride({ cycles, stepLengthMm, distanceM, sport }) {
+  if (!cycles) return { steps: null, strideM: stepLengthMm ? Math.round(stepLengthMm) / 1000 : null };
+  const candidates = [cycles * 2, cycles];
+  const target = stepLengthMm ? stepLengthMm / 1000 : (sport === 'walking' ? 0.7 : 1.0);
+  const steps = distanceM > 0
+    ? candidates.reduce((best, c) => (Math.abs(distanceM / c - target) < Math.abs(distanceM / best - target) ? c : best))
+    : candidates[0];
+  const strideM = stepLengthMm ? stepLengthMm / 1000 : (distanceM > 0 ? distanceM / steps : null);
+  return { steps: Math.round(steps), strideM: strideM != null ? Math.round(strideM * 100) / 100 : null };
+}
+
+const INDOOR_SUBSPORTS = ['treadmill', 'indoorRunning', 'indoorWalking', 'virtualActivity', 'indoor_running', 'indoor_walking'];
+
+function finish({ format, sport, startTs, durationS, distanceM, ascentM, avgHr, maxHr, samples, gpsPoints,
+  altSamples = [], steps = null, strideM = null, subSport = null }) {
   // samples : [tSec, distM, hr|null] ; gpsPoints : [lat, lon, tSec, hr, distM]
   const effortTrack = samples.map(([t, d, h]) => [null, null, t, h, d]);
   return {
     format,
     summary: {
-      sport, startTs, durationS, distanceM, ascentM, avgHr, maxHr,
+      sport, startTs, durationS, distanceM, ascentM, avgHr, maxHr, steps, strideM,
+      hasGps: gpsPoints.length > 0,
+      // tapis / salle : sous-sport explicite, ou course/marche sans aucun point GPS
+      indoor: INDOOR_SUBSPORTS.includes(subSport) || (gpsPoints.length === 0 && (sport === 'running' || sport === 'walking')),
       best5kS: bestEffort(effortTrack, 5000),
       best10kS: bestEffort(effortTrack, 10000),
       best21kS: bestEffort(effortTrack, 21097.5),
     },
     track: gpsPoints,
     hrSamples: samples.filter((s) => s[2] != null).map(([t, , h]) => [t, h]),
+    altSamples,
     splits: splitsFrom(samples),
   };
 }
@@ -95,12 +115,24 @@ function parseFit(data) {
     .map((r) => [r.positionLat * SEMI_TO_DEG, r.positionLong * SEMI_TO_DEG,
       (new Date(r.timestamp).getTime() - startMs) / 1000, r.heartRate ?? null, r.distance ?? null]);
 
+  const altSamples = records
+    .filter((r) => (r.enhancedAltitude ?? r.altitude) != null)
+    .map((r) => [Math.round((new Date(r.timestamp).getTime() - startMs) / 1000), Math.round(r.distance ?? 0),
+      Math.round((r.enhancedAltitude ?? r.altitude) * 10) / 10]);
+  const sport = mapSport(session.sport);
+  const distanceM = session.totalDistance ?? samples.at(-1)?.[1] ?? 0;
+  const { steps, strideM } = stepsAndStride({
+    cycles: session.totalCycles ?? session.totalStrides ?? null, stepLengthMm: session.avgStepLength ?? null, distanceM, sport,
+  });
+
   return finish({
     format: 'fit',
-    sport: mapSport(session.sport),
+    sport,
+    subSport: session.subSport ?? null,
+    altSamples, steps, strideM,
     startTs: startMs,
     durationS: session.totalTimerTime ?? session.totalElapsedTime ?? 0,
-    distanceM: session.totalDistance ?? samples.at(-1)?.[1] ?? 0,
+    distanceM,
     ascentM: session.totalAscent ?? null,
     avgHr: session.avgHeartRate ?? null,
     maxHr: session.maxHeartRate ?? null,
@@ -153,5 +185,6 @@ function parseGpx(xml) {
     maxHr: hrs.length ? Math.max(...hrs) : null,
     samples: gpsPoints.map(([, , t, h, d]) => [t, d, h]),
     gpsPoints,
+    altSamples: hasEle ? pts.map((p, i) => (Number.isFinite(p.ele) ? [Math.round(gpsPoints[i][2]), Math.round(gpsPoints[i][4]), p.ele] : null)).filter(Boolean) : [],
   });
 }

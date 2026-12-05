@@ -107,3 +107,45 @@ describe.skipIf(!hasFixture('avec-gps.fit'))('fixtures Gadgetbridge réelles', (
     expect(a.track).toEqual([]);
   });
 });
+
+describe('parseActivityFile — détails de séance (pas, foulée, tapis, altitude)', () => {
+  test('pas et foulée moyenne : nombre de foulées FIT ×2, cohérent avec la longueur de pas', async () => {
+    // 3,5 km en 1155 s à 170 pas/min ≈ 3273 pas ; le FIT compte en foulées (1 foulée = 2 pas)
+    const a = await parseActivityFile('c.fit', buildFit({ points: steadyRun({ km: 3.5 }), session: { totalCycles: 1636, avgStepLength: 1069 } }));
+    expect(a.summary.steps).toBe(3272);
+    expect(a.summary.strideM).toBeCloseTo(1.07, 2);
+  });
+
+  test("si la montre compte déjà des pas dans le champ des foulées, on ne double pas", async () => {
+    const a = await parseActivityFile('c.fit', buildFit({ points: steadyRun({ km: 3.5 }), session: { totalCycles: 3272 } }));
+    expect(a.summary.steps).toBe(3272);
+    expect(a.summary.strideM).toBeCloseTo(3500 / 3272, 2);
+  });
+
+  test('sans information de pas : null', async () => {
+    const a = await parseActivityFile('c.fit', buildFit({ points: steadyRun({ km: 3.5 }) }));
+    expect(a.summary.steps).toBeNull();
+    expect(a.summary.strideM).toBeNull();
+  });
+
+  test('tapis : sous-sport FIT « treadmill », ou course sans GPS ; extérieur avec GPS', async () => {
+    const tapis = await parseActivityFile('t.fit', buildFit({ subSport: 'treadmill', points: steadyRun({ km: 2, gps: false }) }));
+    expect(tapis.summary.indoor).toBe(true);
+    const sansGps = await parseActivityFile('t.fit', buildFit({ points: steadyRun({ km: 2, gps: false }) }));
+    expect(sansGps.summary.indoor).toBe(true);
+    const dehors = await parseActivityFile('d.fit', buildFit({ points: steadyRun({ km: 2 }) }));
+    expect(dehors.summary.indoor).toBe(false);
+    expect(dehors.summary.hasGps).toBe(true);
+    expect(sansGps.summary.hasGps).toBe(false);
+  });
+
+  test("profil d'altitude [t, distance, altitude] pour le graphe de dénivelé", async () => {
+    const a = await parseActivityFile('c.fit', buildFit({ points: steadyRun({ km: 2, alt: true }) }));
+    expect(a.altSamples.length).toBeGreaterThan(10);
+    const [t0, d0, h0] = a.altSamples[0];
+    expect(t0).toBe(0); expect(d0).toBe(0); expect(h0).toBeCloseTo(130, 0);
+    expect(a.altSamples.at(-1)[2]).toBeCloseTo(150, 0);
+    const sans = await parseActivityFile('c.fit', buildFit({ points: steadyRun({ km: 2 }) }));
+    expect(sans.altSamples).toEqual([]);
+  });
+});

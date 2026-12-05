@@ -11,7 +11,10 @@ function hideSplash() {
   applyTheme(getThemePref());
   setTimeout(() => splash.remove(), 500);
 }
-if (splash) {
+if (splash && document.documentElement.classList.contains('no-splash')) {
+  splash.remove();
+  applyTheme(getThemePref());
+} else if (splash) {
   splash.addEventListener('click', hideSplash);
   splash.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') hideSplash(); });
   setTimeout(hideSplash, matchMedia('(prefers-reduced-motion: reduce)').matches ? 800 : 2200);

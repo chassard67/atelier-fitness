@@ -29,3 +29,11 @@ test("écran d'entrée : coureur animé, passable d'un toucher, sans animation s
   expect(html).toMatch(/prefers-reduced-motion/);
   expect(app).toMatch(/splash/);
 });
+
+test("animation d'entrée désactivable : lue avant le premier affichage, réglable dans Réglages", () => {
+  const head = html.slice(0, html.indexOf('</head>'));
+  expect(head).toMatch(/localStorage\.getItem\('splash'\)/);
+  expect(html).toMatch(/\.no-splash #splash/);
+  const reglages = readFileSync(new URL('../public/js/ui/reglages.js', import.meta.url), 'utf8');
+  expect(reglages).toMatch(/splash/);
+});

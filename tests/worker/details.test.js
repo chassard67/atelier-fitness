@@ -1,0 +1,73 @@
+import { describe, test, expect } from 'vitest';
+import { env, exports } from 'cloudflare:workers';
+
+const BASE = 'https://fitness.test';
+const T = Date.parse('2026-12-05T12:00:00Z');
+
+async function call(method, path, { body, json } = {}) {
+  const headers = new Headers({ 'x-test-user': 'nicolas@example.com' });
+  if (json !== undefined) { headers.set('content-type', 'application/json'); body = JSON.stringify(json); }
+  return exports.default.fetch(new Request(BASE + path, { method, headers, body }));
+}
+
+async function post(summary = {}, track = { points: [[48.69, 7.88, 0, 140, 0]], hrSamples: [[0, 140]], altSamples: [[0, 0, 130]] }) {
+  const fd = new FormData();
+  fd.set('summary', JSON.stringify({ sport: 'running', startTs: T, durationS: 1800, distanceM: 5000, ...summary }));
+  fd.set('splits', JSON.stringify([]));
+  fd.set('track', JSON.stringify(track));
+  return (await (await call('POST', '/api/activities', { body: fd })).json()).id;
+}
+
+describe('détails de séance', () => {
+  test('pas, foulée, tapis et GPS enregistrés et renvoyés ; profil d\'altitude dans le tracé', async () => {
+    const id = await post({ steps: 5200, strideM: 0.96, indoor: false, hasGps: true });
+    const [a] = await (await call('GET', '/api/activities')).json();
+    expect(a).toMatchObject({ id, steps: 5200, strideM: 0.96, indoor: false, hasGps: true, edited: false });
+    const d = await (await call('GET', `/api/activities/${id}`)).json();
+    expect(d.track.altSamples).toEqual([[0, 0, 130]]);
+  });
+
+  test('champs absents (anciens imports) → null', async () => {
+    await post({}, { points: [], hrSamples: [] });
+    const [a] = await (await call('GET', '/api/activities')).json();
+    expect(a).toMatchObject({ steps: null, strideM: null, indoor: null });
+  });
+
+  test('séances déjà en base sans info GPS : déduite du tracé à la lecture de la liste', async () => {
+    const id = await post({}, { points: [[48.69, 7.88, 0, 140, 0]], hrSamples: [] });
+    await env.DB.prepare('UPDATE activities SET has_gps = NULL WHERE id = ?').bind(id).run();
+    const [a] = await (await call('GET', '/api/activities')).json();
+    expect(a.hasGps).toBe(true);
+    const row = await env.DB.prepare('SELECT has_gps FROM activities WHERE id = ?').bind(id).first();
+    expect(row.has_gps).toBe(1);
+  });
+
+  test('valeurs invalides refusées', async () => {
+    const fd = new FormData();
+    fd.set('summary', JSON.stringify({ sport: 'running', startTs: T, durationS: 1800, distanceM: 5000, steps: -3 }));
+    expect((await call('POST', '/api/activities', { body: fd })).status).toBe(400);
+  });
+});
+
+describe('correction d\'une séance', () => {
+  test('corriger la distance (et l\'allure qui en découle) : marquée « corrigée »', async () => {
+    const id = await post();
+    const r = await call('PATCH', `/api/activities/${id}`, { json: { distanceM: 5300 } });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ distanceM: 5300, durationS: 1800, edited: true });
+  });
+
+  test('corriger la durée et basculer tapis / extérieur', async () => {
+    const id = await post();
+    const a = await (await call('PATCH', `/api/activities/${id}`, { json: { durationS: 1750, indoor: true } })).json();
+    expect(a).toMatchObject({ durationS: 1750, indoor: true, edited: true });
+  });
+
+  test('valeurs absurdes ou champs non modifiables → 400 ; inconnue → 404', async () => {
+    const id = await post();
+    expect((await call('PATCH', `/api/activities/${id}`, { json: { distanceM: -1 } })).status).toBe(400);
+    expect((await call('PATCH', `/api/activities/${id}`, { json: { durationS: 0 } })).status).toBe(400);
+    expect((await call('PATCH', `/api/activities/${id}`, { json: { sport: 'cycling' } })).status).toBe(400);
+    expect((await call('PATCH', '/api/activities/nope', { json: { distanceM: 10 } })).status).toBe(404);
+  });
+});

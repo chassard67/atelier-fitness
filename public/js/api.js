@@ -22,7 +22,7 @@ export async function uploadActivity(parsed, rawFile) {
   const fd = new FormData();
   fd.set('summary', JSON.stringify(parsed.summary));
   fd.set('splits', JSON.stringify(parsed.splits));
-  fd.set('track', JSON.stringify({ points: parsed.track, hrSamples: parsed.hrSamples }));
+  fd.set('track', JSON.stringify({ points: parsed.track, hrSamples: parsed.hrSamples, altSamples: parsed.altSamples ?? [] }));
   fd.set('raw', rawFile);
   const { status, data } = await request('POST', '/api/activities', fd);
   return status === 201 ? { status: 'created', id: data.id } : { status: 'duplicate', id: data.id };
@@ -35,6 +35,7 @@ export async function saveWeight(w) {
 
 export const getActivities = async () => (await request('GET', '/api/activities')).data;
 export const getActivity = async (id) => (await request('GET', `/api/activities/${encodeURIComponent(id)}`)).data;
+export const patchActivity = async (id, patch) => (await request('PATCH', `/api/activities/${encodeURIComponent(id)}`, patch)).data;
 export const getWeights = async () => (await request('GET', '/api/weights')).data;
 export const getSettings = async () => (await request('GET', '/api/settings')).data;
 export const putSettings = async (patch) => (await request('PUT', '/api/settings', patch)).data;

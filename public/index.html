@@ -10,6 +10,8 @@
 <script>
   // Thème forcé (jour/nuit) appliqué avant l'affichage pour éviter un flash ; « auto » suit le téléphone.
   try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch {}
+  // Animation d'entrée désactivée dans Réglages : on la masque avant même qu'elle s'affiche.
+  try { if (localStorage.getItem('splash') === 'off') document.documentElement.classList.add('no-splash'); } catch {}
 </script>
 <style>
   @font-face { font-family: "Space Grotesk"; font-weight: 600; font-display: swap; src: url(/vendor/fonts/space-grotesk-latin-600-normal.woff2) format("woff2"); }
@@ -95,6 +97,27 @@
   .cal i { aspect-ratio: 1; border-radius: 2px; background: var(--line); }
   .zones { display: flex; height: 8px; border-radius: 4px; overflow: hidden; gap: 2px; margin: 4px 0 8px; }
   .hero { display: flex; gap: 16px; align-items: center; }
+  .ico { width: 16px; height: 16px; fill: none; stroke: var(--accent-line); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+  .zleg { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .75rem; color: var(--muted); }
+  .zleg i, .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .pacebars rect { fill: var(--z2); } .pacebars rect.best { fill: var(--accent-line); }
+  .pacebars text { font-size: 10px; fill: var(--muted); font-family: var(--font-num); }
+  .chart { position: relative; height: 190px; }
+  .heat { width: 100%; height: auto; display: block; } .heat text { font-size: 9px; fill: var(--muted); font-family: Inter, sans-serif; }
+  .mbars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; height: 140px; align-items: end; }
+  .mbar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; text-decoration: none; color: var(--muted); font-size: .68rem; gap: 3px; }
+  .mbar .b { width: 100%; min-height: 2px; border-radius: 4px 4px 2px 2px; background: var(--accent-line); }
+  .mbar .v { font-family: var(--font-num); color: var(--soft); }
+  .mcal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+  .mcal .dh { text-align: center; font-size: .75rem; color: var(--muted); }
+  .mcal .dc { aspect-ratio: 1; border-radius: 10px; background: var(--inset); padding: 4px; display: flex; flex-direction: column; justify-content: space-between; font-size: .7rem; color: var(--muted); }
+  .mcal .dc.on { color: var(--on-accent); } .mcal .dc b { font-family: var(--font-num); font-size: .85rem; text-align: right; }
+  .badge { font-size: .75rem; font-weight: 600; padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
+  .badge.ok { background: var(--accent); color: var(--on-accent); } .badge.ko { background: var(--msg-bad); color: var(--bad); } .badge.run { background: var(--line); color: var(--soft); }
+  .monthnav { display: flex; align-items: center; justify-content: space-between; margin: 0 0 12px; }
+  .monthnav b { font-family: var(--font-num); font-size: 1.1rem; }
+  .navbtn { width: 44px; height: 44px; border-radius: 22px; background: var(--card); color: var(--ink); display: flex; align-items: center; justify-content: center; font-size: 1.5rem; text-decoration: none; box-shadow: var(--shadow); }
+  span.navbtn { background: transparent; box-shadow: none; }
   .route { background: var(--inset); border-radius: 14px; flex-shrink: 0; }
   .route path { fill: none; stroke: var(--accent-line); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
   /* Écran d'entrée : le coureur du logo court sur place, un toucher pour passer */
@@ -103,6 +126,7 @@
   #splash { position: fixed; inset: 0; z-index: 100; background: #C6F432; color: #0B0D10; display: flex; flex-direction: column; align-items: center; justify-content: center;
             font-family: "Poppins", sans-serif; cursor: pointer; transition: opacity .45s ease; }
   #splash.out { opacity: 0; pointer-events: none; }
+  .no-splash #splash { display: none; }
   #splash .l1 { font-size: 2.6rem; font-weight: 800; letter-spacing: .03em; line-height: 1; }
   #splash .l2 { font-size: 4.1rem; font-weight: 900; line-height: 1.05; }
   #splash svg { width: 150px; height: 150px; margin-top: 28px; overflow: visible; }

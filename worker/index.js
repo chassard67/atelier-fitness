@@ -1,6 +1,6 @@
 import { verifyAccess, AuthError } from './auth.js';
 import { json, notFound } from './http.js';
-import { createActivity, listActivities, getActivity } from './activities.js';
+import { createActivity, listActivities, getActivity, patchActivity } from './activities.js';
 import { createWeight, listWeights } from './weights.js';
 import { getSettings, putSettings } from './settings.js';
 import * as strava from './strava.js';
@@ -28,6 +28,7 @@ async function api(request, env, path, ctx) {
   if (path === '/api/activities' && m === 'GET') return listActivities(env);
   const one = /^\/api\/activities\/([\w-]+)$/.exec(path);
   if (one && m === 'GET') return getActivity(env, one[1]);
+  if (one && m === 'PATCH') return patchActivity(request, env, one[1]);
   if (path === '/api/weights' && m === 'POST') {
     const body = await request.clone().json().catch(() => null);
     const res = await createWeight(request, env);
