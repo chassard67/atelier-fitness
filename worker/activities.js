@@ -45,6 +45,9 @@ export async function createActivity(request, env) {
   const track = parseJson(form.get('track') ?? '{"points":[],"hrSamples":[]}');
   const raw = form.get('raw');
   if (!validSummary(s)) return badRequest('résumé de séance invalide');
+  // « share » : séance partagée depuis le téléphone ; « history » : import d'historique (déjà sur Strava).
+  const source = form.get('source') ?? 'share';
+  if (!['share', 'history'].includes(source)) return badRequest('source invalide');
   if (!Array.isArray(splits) || !track || typeof track !== 'object') return badRequest('tours ou tracé invalides');
 
   const hasGps = Array.isArray(track.points) && track.points.length > 0;
@@ -61,10 +64,11 @@ export async function createActivity(request, env) {
   const res = await env.DB.prepare(`INSERT INTO activities
     (id, sport, start_ts, duration_s, distance_m, ascent_m, avg_hr, max_hr, best5k_s, best10k_s, best21k_s,
      splits_json, raw_key, track_key, source, strava_status, strava_id, created_at, has_gps, steps, stride_m, indoor, incline_pct)
-    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'share', NULL, NULL, ?, ?, ?, ?, ?, ?
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?
     WHERE NOT EXISTS (SELECT 1 FROM activities WHERE sport = ? AND start_ts BETWEEN ? AND ?)`)
     .bind(id, s.sport, s.startTs, s.durationS, s.distanceM, incline != null ? Math.round(s.distanceM * incline / 100) : s.ascentM ?? null, s.avgHr ?? null, s.maxHr ?? null,
-      s.best5kS ?? null, s.best10kS ?? null, s.best21kS ?? null, JSON.stringify(splits), rawKey, trackKey, Date.now(),
+      s.best5kS ?? null, s.best10kS ?? null, s.best21kS ?? null, JSON.stringify(splits), rawKey, trackKey,
+      source, source === 'history' ? 'manual' : null, Date.now(),
       Array.isArray(track.points) ? (hasGps ? 1 : 0) : null, s.steps ?? null, s.strideM ?? null,
       hasGps ? 0 : s.indoor == null ? null : (s.indoor ? 1 : 0), incline,
       s.sport, from, to)

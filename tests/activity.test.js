@@ -167,3 +167,29 @@ describe('type de course deviné à l\'import', () => {
     expect(long.summary.inclinePct).toBeNull();
   });
 });
+
+describe('parseActivityFile — TCX (archives Strava)', () => {
+  const tcx = (pts, sport = 'Running') => `<?xml version="1.0"?><TrainingCenterDatabase><Activities><Activity Sport="${sport}"><Id>2026-03-01T08:00:00Z</Id>
+    <Lap StartTime="2026-03-01T08:00:00Z"><TotalTimeSeconds>600</TotalTimeSeconds><DistanceMeters>2000</DistanceMeters><Track>${pts.map((p) => `<Trackpoint><Time>${p.time}</Time>${p.lat != null ? `<Position><LatitudeDegrees>${p.lat}</LatitudeDegrees><LongitudeDegrees>7.8</LongitudeDegrees></Position>` : ''}<AltitudeMeters>${p.alt}</AltitudeMeters><DistanceMeters>${p.dist}</DistanceMeters><HeartRateBpm><Value>${p.hr}</Value></HeartRateBpm></Trackpoint>`).join('')}</Track></Lap></Activity></Activities></TrainingCenterDatabase>`;
+  const pts = Array.from({ length: 121 }, (_, i) => ({ time: new Date(Date.parse('2026-03-01T08:00:00Z') + i * 5000).toISOString(), lat: 48.7 + i * 1e-4, dist: i * 16.6667, alt: 140 + i * 0.1, hr: 140 + (i % 10) }));
+  test('course avec GPS, FC, altitude', async () => {
+    const a = await parseActivityFile('123.tcx', enc(tcx(pts)));
+    expect(a.format).toBe('tcx');
+    expect(a.summary).toMatchObject({ sport: 'running', startTs: Date.parse('2026-03-01T08:00:00Z'), durationS: 600, hasGps: true, indoor: false });
+    expect(a.summary.distanceM).toBeCloseTo(2000, 0);
+    expect(a.summary.avgHr).toBeGreaterThan(140);
+    expect(a.summary.maxHr).toBe(149);
+    expect(a.track.length).toBe(121);
+    expect(a.altSamples.length).toBe(121);
+    expect(a.splits).toHaveLength(2);
+  });
+  test('sans position : séance en salle', async () => {
+    const a = await parseActivityFile('x.tcx', enc(tcx(pts.map((p) => ({ ...p, lat: null })))));
+    expect(a.track).toEqual([]);
+    expect(a.summary.indoor).toBe(true);
+  });
+  test('sport inconnu → other', async () => {
+    expect((await parseActivityFile('x.tcx', enc(tcx(pts, 'Biking')))).summary.sport).toBe('cycling');
+    expect((await parseActivityFile('x.tcx', enc(tcx(pts, 'Other')))).summary.sport).toBe('other');
+  });
+});

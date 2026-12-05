@@ -130,7 +130,7 @@ export async function sendActivity(env, id) {
   const row = await env.DB.prepare('SELECT * FROM activities WHERE id = ?').bind(id).first();
   if (!row) return;
   try {
-    if (row.strava_status === 'sent' || row.strava_status === 'duplicate') return;
+    if (['sent', 'duplicate', 'manual'].includes(row.strava_status)) return; // déjà sur Strava
     if (row.strava_status === 'pending' && row.strava_id?.startsWith('upload:')) {
       await followUpload(env, id, row.strava_id.slice(7));
       return;

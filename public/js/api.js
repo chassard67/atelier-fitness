@@ -28,6 +28,17 @@ export async function uploadActivity(parsed, rawFile) {
   return status === 201 ? { status: 'created', id: data.id } : { status: 'duplicate', id: data.id };
 }
 
+// Séance de l'historique Strava : déjà sur Strava, sans fichier brut (inutile, et économise le stockage).
+export async function uploadHistoryActivity(parsed) {
+  const fd = new FormData();
+  fd.set('summary', JSON.stringify(parsed.summary));
+  fd.set('splits', JSON.stringify(parsed.splits));
+  fd.set('track', JSON.stringify({ points: parsed.track, hrSamples: parsed.hrSamples, altSamples: parsed.altSamples ?? [] }));
+  fd.set('source', 'history');
+  const { status } = await request('POST', '/api/activities', fd);
+  return status === 201 ? 'created' : 'duplicate';
+}
+
 export async function saveWeight(w) {
   const { status } = await request('POST', '/api/weights', w);
   return status === 201 ? 'created' : 'duplicate';

@@ -95,3 +95,22 @@ describe('correction d\'une séance', () => {
     expect((await call('PATCH', '/api/activities/nope', { json: { distanceM: 10 } })).status).toBe(404);
   });
 });
+
+describe("import d'historique", () => {
+  test('source « history » : marquée déjà sur Strava, sans fichier brut', async () => {
+    const fd = new FormData();
+    fd.set('summary', JSON.stringify({ sport: 'running', startTs: T - 864e5 * 200, durationS: 1800, distanceM: 5000 }));
+    fd.set('track', JSON.stringify({ points: [[48.69, 7.88, 0, 140, 0]], hrSamples: [] }));
+    fd.set('source', 'history');
+    const r = await call('POST', '/api/activities', { body: fd });
+    expect(r.status).toBe(201);
+    const [a] = await (await call('GET', '/api/activities')).json();
+    expect(a).toMatchObject({ source: 'history', stravaStatus: 'manual', hasRaw: false });
+  });
+  test('source inconnue → 400', async () => {
+    const fd = new FormData();
+    fd.set('summary', JSON.stringify({ sport: 'running', startTs: T, durationS: 1800, distanceM: 5000 }));
+    fd.set('source', 'pirate');
+    expect((await call('POST', '/api/activities', { body: fd })).status).toBe(400);
+  });
+});

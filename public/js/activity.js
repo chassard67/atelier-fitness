@@ -7,14 +7,15 @@ export class UnsupportedFileError extends Error {
 }
 
 const SEMI_TO_DEG = 180 / 2 ** 31;
-const SPORTS = { running: 'running', cycling: 'cycling', walking: 'walking', hiking: 'walking' };
+const SPORTS = { running: 'running', cycling: 'cycling', walking: 'walking', hiking: 'walking', biking: 'cycling' };
 const mapSport = (s) => SPORTS[String(s ?? '').toLowerCase()] ?? 'other';
 
 export async function parseActivityFile(fileName, data) {
   const ext = String(fileName).toLowerCase().split('.').pop();
   if (ext === 'fit') return parseFit(data);
   if (ext === 'gpx') return parseGpx(new TextDecoder().decode(data));
-  throw new UnsupportedFileError(`Fichier « ${fileName} » non reconnu : seuls les fichiers .fit et .gpx sont acceptés.`);
+  if (ext === 'tcx') return parseTcx(new TextDecoder().decode(data));
+  throw new UnsupportedFileError(`Fichier « ${fileName} » non reconnu : seuls les fichiers .fit, .gpx et .tcx sont acceptés.`);
 }
 
 // Temps (s) le plus court pour couvrir `distanceM` dans le tracé (fenêtre glissante).
@@ -194,5 +195,51 @@ function parseGpx(xml) {
     samples: gpsPoints.map(([, , t, h, d]) => [t, d, h]),
     gpsPoints,
     altSamples: hasEle ? pts.map((p, i) => (Number.isFinite(p.ele) ? [Math.round(gpsPoints[i][2]), Math.round(gpsPoints[i][4]), p.ele] : null)).filter(Boolean) : [],
+  });
+}
+
+// TCX (Garmin Training Center, présent dans les archives Strava) : Trackpoints avec temps, position, altitude, distance, FC.
+function parseTcx(xml) {
+  const tag = (body, name) => new RegExp(`<(?:\\w+:)?${name}>([^<]+)</(?:\\w+:)?${name}>`).exec(body)?.[1];
+  const pts = [...xml.matchAll(/<(?:\w+:)?Trackpoint>([\s\S]*?)<\/(?:\w+:)?Trackpoint>/g)].map(([, b]) => ({
+    time: Date.parse(tag(b, 'Time')),
+    lat: parseFloat(tag(b, 'LatitudeDegrees')),
+    lon: parseFloat(tag(b, 'LongitudeDegrees')),
+    ele: parseFloat(tag(b, 'AltitudeMeters')),
+    dist: parseFloat(tag(b, 'DistanceMeters')),
+    hr: parseInt(/<(?:\w+:)?HeartRateBpm>[\s\S]*?<(?:\w+:)?Value>(\d+)</.exec(b)?.[1], 10),
+  })).filter((p) => Number.isFinite(p.time));
+  if (pts.length < 2) throw new UnsupportedFileError('Ce fichier .tcx ne contient pas de tracé horodaté.');
+  const t0 = pts[0].time;
+  const laps = [...xml.matchAll(/<(?:\w+:)?Lap\b[\s\S]*?<\/(?:\w+:)?Lap>/g)].map(([l]) => ({
+    time: parseFloat(tag(l.replace(/<(?:\w+:)?Track>[\s\S]*$/, ''), 'TotalTimeSeconds')) || 0,
+    dist: parseFloat(tag(l.replace(/<(?:\w+:)?Track>[\s\S]*$/, ''), 'DistanceMeters')) || 0,
+  }));
+  const lapTime = laps.reduce((t, l) => t + l.time, 0);
+  const lapDist = laps.reduce((t, l) => t + l.dist, 0);
+  // distance : celle des points, sinon calculée à partir des positions
+  let dist = 0;
+  const withDist = pts.map((p, i) => {
+    if (Number.isFinite(p.dist)) dist = p.dist;
+    else if (i > 0 && Number.isFinite(p.lat) && Number.isFinite(pts[i - 1].lat)) dist += haversine(pts[i - 1].lat, pts[i - 1].lon, p.lat, p.lon);
+    return { ...p, d: dist };
+  });
+  let ascent = 0;
+  for (let i = 1; i < pts.length; i++) if (pts[i].ele > pts[i - 1].ele) ascent += pts[i].ele - pts[i - 1].ele;
+  const hasEle = pts.some((p) => Number.isFinite(p.ele));
+  const hrs = pts.map((p) => p.hr).filter((h) => Number.isFinite(h));
+  const gpsPoints = withDist.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon))
+    .map((p) => [p.lat, p.lon, (p.time - t0) / 1000, Number.isFinite(p.hr) ? p.hr : null, p.d]);
+  const sport = mapSport(/<(?:\w+:)?Activity\s+Sport="([^"]+)"/.exec(xml)?.[1]);
+  const durationS = lapTime || (pts.at(-1).time - t0) / 1000;
+  const distanceM = lapDist || withDist.at(-1).d;
+  return finish({
+    format: 'tcx', sport, startTs: t0, durationS, distanceM,
+    ascentM: hasEle ? Math.round(ascent) : null,
+    avgHr: hrs.length ? Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length) : null,
+    maxHr: hrs.length ? Math.max(...hrs) : null,
+    samples: withDist.map((p) => [(p.time - t0) / 1000, p.d, Number.isFinite(p.hr) ? p.hr : null]),
+    gpsPoints,
+    altSamples: hasEle ? withDist.filter((p) => Number.isFinite(p.ele)).map((p) => [Math.round((p.time - t0) / 1000), Math.round(p.d), p.ele]) : [],
   });
 }

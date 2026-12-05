@@ -12,6 +12,7 @@ async function api(request, env, path, ctx) {
   const m = request.method;
   if (path === '/api/activities' && m === 'POST') {
     const res = await createActivity(request, env);
+    // Envoi auto vers Strava : jamais pour l'historique (déjà sur Strava, statut « manual »), sendActivity l'ignore.
     if (res.status === 201) later(ctx, res.clone().json().then(({ id }) => strava.autoSend(env, id)));
     return res;
   }
