@@ -103,6 +103,9 @@
   .gps-ico { color: var(--accent-line); flex-shrink: 0; }
   .badges { display: flex; gap: 6px; align-items: center; }
   .typ { width: 44px; height: 44px; border-radius: 22px; background: var(--msg); color: var(--ink); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .typ-out { background: #DDEFB4; color: #2F4A00; } .typ-in { background: #FCE1C2; color: #8A4100; }
+  :root[data-theme="dark"] .typ-out { background: #243212; color: #C6F432; } :root[data-theme="dark"] .typ-in { background: #3A2614; color: #FFB25C; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme]) .typ-out { background: #243212; color: #C6F432; } :root:not([data-theme]) .typ-in { background: #3A2614; color: #FFB25C; } }
   .act { display: flex; gap: 11px; align-items: center; } .act-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
   .stats-line { display: flex; gap: 9px; align-items: center; font-size: .75rem; color: var(--soft); font-variant-numeric: tabular-nums; flex-wrap: nowrap; overflow: hidden; }
   .agrid { display: grid; grid-template-columns: 0.9fr 1fr 1fr; gap: 3px 8px; font-size: .78rem; color: var(--soft); font-variant-numeric: tabular-nums; align-items: center; }

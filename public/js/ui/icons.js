@@ -40,3 +40,14 @@ export const ICON = {
   strava: '<svg class="strava-ico" width="19" height="19" viewBox="0 0 24 24" role="img" aria-label="Sur Strava"><title>Sur Strava</title><circle cx="12" cy="12" r="11"/><path d="M12 17V8M8 11.5 12 7.5l4 4"/></svg>',
   stravaOff: '<svg class="strava-ico off" width="19" height="19" viewBox="0 0 24 24" role="img" aria-label="Pas encore sur Strava"><title>Pas encore sur Strava</title><circle cx="12" cy="12" r="10"/><path d="M12 17V8M8 11.5 12 7.5l4 4"/></svg>',
 };
+
+// Couleur de la pastille : vert dehors (course et rando), orange en salle (tapis et pente).
+export function typeClass(a) {
+  if (a.sport === 'running') {
+    if (a.runType === 'outdoor') return 'typ-out';
+    if (a.runType === 'treadmill' || a.runType === 'incline') return 'typ-in';
+    return '';
+  }
+  if (a.sport === 'walking') return a.hasGps ? 'typ-out' : a.hasGps === false ? 'typ-in' : 'typ-out';
+  return '';
+}

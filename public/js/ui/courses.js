@@ -4,7 +4,7 @@ import { formatDuration, formatPace, hrZones, goalProgress, parsePace, parseDura
 import { fcMaxOf } from '../profile.js';
 import { esc, fmtDate, fmtKm, fmtNum, SPORT_LABELS, errorBox, loadScript, loadCss, cssVar } from './dom.js';
 import { hrChart, elevationChart } from './charts.js';
-import { typeIcon, ICON } from './icons.js';
+import { typeIcon, typeClass, ICON } from './icons.js';
 
 const ON_STRAVA = ['sent', 'duplicate', 'manual'];
 
@@ -34,7 +34,7 @@ function line(a) {
   const pace = a.distanceM > 0 ? formatPace(a.durationS / (a.distanceM / 1000)).replace('/km', '') : null;
   const cell = (html, cls = '') => `<span class="${cls}">${html}</span>`;
   return `<div class="card list-item act" data-id="${esc(a.id)}">
-    <div class="typ" title="${esc(sportLabel(a))}">${typeIcon(a)}</div>
+    <div class="typ ${typeClass(a)}" title="${esc(sportLabel(a))}">${typeIcon(a)}</div>
     <div class="act-body">
       <div class="row" style="align-items:center"><b class="num" style="font-size:1.15rem">${fmtKm(a.distanceM)}</b>${badges(a)}</div>
       <div class="agrid">
@@ -88,7 +88,7 @@ function lastCard(a, settings, all) {
   const stat = (label, v) => `<div><div class="muted" style="font-size:.75rem">${label}</div><div class="num" style="font-size:1.15rem;font-weight:600">${v}</div></div>`;
   return `<div class="card list-item" data-id="${esc(a.id)}">
     <div style="display:flex;gap:11px;align-items:center;margin-bottom:12px">
-      <div class="typ" title="${esc(sportLabel(a))}">${typeIcon(a)}</div>
+      <div class="typ ${typeClass(a)}" title="${esc(sportLabel(a))}">${typeIcon(a)}</div>
       <div style="flex:1;min-width:0"><div class="row" style="align-items:center"><b>${shortLabel(a)}</b>${badges(a)}</div><div class="muted" style="font-size:.8rem">Dernière séance · ${when}</div></div>
     </div>
     <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px">
@@ -258,7 +258,7 @@ async function renderDetail(view, id) {
   view.innerHTML = `
     <a href="#courses" class="muted">← Toutes les séances</a>
     <div class="row" style="margin:12px 4px 8px;align-items:center">
-      <div style="display:flex;gap:10px;align-items:center;min-width:0"><div class="typ">${typeIcon(a)}</div>
+      <div style="display:flex;gap:10px;align-items:center;min-width:0"><div class="typ ${typeClass(a)}">${typeIcon(a)}</div>
         <div><h2 style="margin:0">${sportLabel(a)}</h2><div class="muted" style="font-size:.8rem;display:flex;gap:6px;align-items:center">${fmtDate(a.startTs, { weekday: 'long', day: 'numeric', month: 'long' })}${badges(a)}</div></div></div>
       <button type="button" class="secondary" id="editBtn" style="padding:8px 14px;font-size:.85rem">Corriger</button>
     </div>
