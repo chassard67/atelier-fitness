@@ -51,3 +51,11 @@ export function typeClass(a) {
   if (a.sport === 'walking') return a.indoor === true ? 'typ-in' : 'typ-out'; // rando : dehors, sauf marche sur tapis déclarée
   return '';
 }
+
+// Catégorie d'une séance, pour filtrer la liste par type (même logique que la pastille).
+export const KIND_LABELS = { outdoor: 'Course extérieure', treadmill: 'Course sur tapis', incline: 'Pente', walking: 'Rando / marche', cycling: 'Vélo', other: 'Autre' };
+export function kindOf(a) {
+  if (a.sport === 'running') return ['incline', 'treadmill'].includes(a.runType) ? a.runType : 'outdoor';
+  if (a.sport === 'walking' || a.sport === 'cycling') return a.sport;
+  return 'other';
+}

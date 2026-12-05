@@ -4,7 +4,7 @@ import { formatDuration, formatPace, hrZones, goalProgress, parsePace, parseDura
 import { fcMaxOf } from '../profile.js';
 import { esc, fmtDate, fmtKm, fmtNum, SPORT_LABELS, errorBox, loadScript, loadCss, cssVar } from './dom.js';
 import { hrChart, elevationChart } from './charts.js';
-import { typeIcon, typeClass, ICON } from './icons.js';
+import { typeIcon, typeClass, ICON, kindOf, KIND_LABELS } from './icons.js';
 
 const ON_STRAVA = ['sent', 'duplicate', 'manual'];
 
@@ -34,7 +34,7 @@ export function line(a) {
   const pace = a.distanceM > 0 ? formatPace(a.durationS / (a.distanceM / 1000)).replace('/km', '') : null;
   const cell = (html, cls = '') => `<span class="${cls}">${html}</span>`;
   return `<div class="card list-item act" data-id="${esc(a.id)}">
-    <div class="typ ${typeClass(a)}" title="${esc(sportLabel(a))}">${typeIcon(a)}</div>
+    <div class="typ ${typeClass(a)}" data-kind="${kindOf(a)}" title="${esc(sportLabel(a))}">${typeIcon(a)}</div>
     <div class="act-body">
       <div class="row" style="align-items:center"><b class="num" style="font-size:1.15rem">${fmtKm(a.distanceM)}</b>${badges(a)}</div>
       <div class="agrid">
@@ -88,7 +88,7 @@ function lastCard(a, settings, all) {
   const stat = (label, v) => `<div><div class="muted" style="font-size:.75rem">${label}</div><div class="num" style="font-size:1.15rem;font-weight:600">${v}</div></div>`;
   return `<div class="card list-item" data-id="${esc(a.id)}">
     <div style="display:flex;gap:11px;align-items:center;margin-bottom:12px">
-      <div class="typ ${typeClass(a)}" title="${esc(sportLabel(a))}">${typeIcon(a)}</div>
+      <div class="typ ${typeClass(a)}" data-kind="${kindOf(a)}" title="${esc(sportLabel(a))}">${typeIcon(a)}</div>
       <div style="flex:1;min-width:0"><div class="row" style="align-items:center"><b>${shortLabel(a)}</b>${badges(a)}</div><div class="muted" style="font-size:.8rem">Dernière séance · ${when}</div></div>
     </div>
     <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px">
@@ -305,6 +305,26 @@ export async function render(view, [id] = []) {
     getSettings().catch(() => ({})), getWeights().catch(() => []), getActivity(sorted[0].id).catch(() => sorted[0])]);
   const rest = sorted.slice(1); // courses, randos et le reste, par date
   view.innerHTML = `${monthCard(list, settings)}${lastCard(last, settings, list)}${bodyTiles(weights)}
-    ${rest.length ? `<h2>Séances précédentes</h2>${rest.map(line).join('')}` : ''}`;
+    ${rest.length ? `<h2>Séances précédentes</h2><div id="restList"></div>` : ''}`;
   for (const el of view.querySelectorAll('[data-id]')) el.addEventListener('click', () => { location.hash = `courses/${el.dataset.id}`; });
+  const box = view.querySelector('#restList');
+  if (box) renderRest(box, rest);
+}
+
+// Liste des séances précédentes, filtrable en touchant la pastille de type.
+function renderRest(box, rest) {
+  let kind = null;
+  try { kind = sessionStorage.getItem('restKind'); } catch {}
+  if (kind && !rest.some((a) => kindOf(a) === kind)) kind = null;
+  const shown = kind ? rest.filter((a) => kindOf(a) === kind) : rest;
+  box.innerHTML = `${kind ? `<button class="filterchip" type="button" aria-label="Retirer le filtre">${esc(KIND_LABELS[kind])} · ${shown.length} <span aria-hidden="true">✕</span></button>` : ''}
+    ${shown.map(line).join('')}`;
+  const set = (k) => { try { k ? sessionStorage.setItem('restKind', k) : sessionStorage.removeItem('restKind'); } catch {} renderRest(box, rest); };
+  box.querySelector('.filterchip')?.addEventListener('click', () => set(null));
+  for (const el of box.querySelectorAll('[data-id]')) el.addEventListener('click', () => { location.hash = `courses/${el.dataset.id}`; });
+  for (const t of box.querySelectorAll('.typ[data-kind]')) {
+    t.setAttribute('role', 'button');
+    t.setAttribute('aria-label', kind ? 'Afficher toutes les séances' : `Filtrer : ${KIND_LABELS[t.dataset.kind]}`);
+    t.addEventListener('click', (e) => { e.stopPropagation(); set(kind === t.dataset.kind ? null : t.dataset.kind); });
+  }
 }
