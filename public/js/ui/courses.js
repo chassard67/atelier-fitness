@@ -4,16 +4,20 @@ import { formatDuration, formatPace, hrZones, goalProgress, parsePace, parseDura
 import { fcMaxOf } from '../profile.js';
 import { esc, fmtDate, fmtKm, fmtNum, SPORT_LABELS, errorBox, loadScript, loadCss, cssVar } from './dom.js';
 import { hrChart, elevationChart } from './charts.js';
+import { typeIcon, ICON } from './icons.js';
 
 const ON_STRAVA = ['sent', 'duplicate', 'manual'];
-const GPS_ICON = '<svg class="ico" viewBox="0 0 24 24" role="img" aria-label="Tracé GPS"><path d="M12 21s-6-5.6-6-11a6 6 0 1 1 12 0c0 5.4-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg>';
 
 // « Course sur tapis » / « Course en extérieur » quand on sait où elle a eu lieu.
 const pctTxt = (p) => `${fmtNum(p, p % 1 ? 1 : 0)} %`;
 const TYPE_SHORT = { outdoor: 'Extérieur', treadmill: 'Tapis', incline: 'Pente' };
-// Icône « sur Strava » : flèche d'envoi dans un rond orange (couleur Strava), sans reprendre leur logo.
-const STRAVA_ICON = '<svg class="strava-ico" viewBox="0 0 24 24" role="img" aria-label="Sur Strava"><title>Sur Strava</title><circle cx="12" cy="12" r="11"/><path d="M12 17V8M8 11.5 12 7.5l4 4"/></svg>';
+const STRAVA_ICON = ICON.strava;
 const onStrava = (a) => ON_STRAVA.includes(String(a.stravaStatus).split(':')[0]);
+// Libellé court du type : Course, Tapis, Pente 15 %, Marche…
+const shortLabel = (a) => (a.runType === 'incline' ? `Pente ${pctTxt(a.inclinePct)}` : a.runType === 'treadmill' ? 'Tapis' : a.sport === 'running' ? 'Course' : SPORT_LABELS[a.sport]);
+// Repère GPS (= extérieur) et Strava, côte à côte.
+const badges = (a) => `<span class="badges">${a.hasGps ? ICON.gps : ''}${onStrava(a) ? ICON.strava : ICON.stravaOff}</span>`;
+const statItem = (icon, v) => `<span class="si">${icon}${v}</span>`;
 
 function sportLabel(a) {
   if (a.runType === 'incline') return `Course en pente (${pctTxt(a.inclinePct)})`;
@@ -24,13 +28,22 @@ function sportLabel(a) {
 
 const ZONE_LABELS = ['Récup', 'Endurance', 'Tempo', 'Seuil', 'Max'];
 
+// Ligne de séance sur 3 lignes : distance + GPS/Strava · type et date · durée, allure, FC, D+.
 function line(a) {
-  const pace = a.distanceM > 0 ? formatPace(a.durationS / (a.distanceM / 1000)) : '–';
-  const hr = a.avgHr ? `FC ${a.avgHr}${a.maxHr ? `/${a.maxHr}` : ''}` : '';
-  const dplus = a.ascentM ? `D+ ${Math.round(a.ascentM)} m` : '';
-  return `<div class="card list-item" data-id="${esc(a.id)}">
-    <div class="row"><b class="num" style="font-size:1.15rem;display:flex;align-items:center;gap:6px">${fmtKm(a.distanceM)}${a.hasGps ? GPS_ICON : ''}</b><span class="muted" style="display:flex;align-items:center;gap:6px;white-space:nowrap">${a.runType === 'incline' ? `Pente ${pctTxt(a.inclinePct)}` : TYPE_SHORT[a.runType] ?? SPORT_LABELS[a.sport]} · ${fmtDate(a.startTs)}${onStrava(a) ? STRAVA_ICON : ''}</span></div>
-    <div class="row soft"><span>${formatDuration(a.durationS)}${a.sport === 'running' ? ` · ${pace}` : ''}</span><span>${[hr, dplus].filter(Boolean).join(' · ')}</span></div>
+  const pace = a.distanceM > 0 ? formatPace(a.durationS / (a.distanceM / 1000)).replace('/km', '') : null;
+  const stats = [
+    statItem(ICON.time, formatDuration(a.durationS)),
+    pace ? statItem(ICON.pace, pace) : '',
+    a.avgHr ? statItem(ICON.heart, `${a.avgHr}${a.maxHr ? `/${a.maxHr}` : ''}`) : '',
+    a.ascentM ? statItem(ICON.dplus, `${Math.round(a.ascentM)} m`) : '',
+  ].join('');
+  return `<div class="card list-item act" data-id="${esc(a.id)}">
+    <div class="typ" title="${esc(sportLabel(a))}">${typeIcon(a)}</div>
+    <div class="act-body">
+      <div class="row" style="align-items:center"><b class="num" style="font-size:1.15rem">${fmtKm(a.distanceM)}</b>${badges(a)}</div>
+      <div class="muted" style="font-size:.8rem">${shortLabel(a)} · ${fmtDate(a.startTs, { weekday: 'short', day: 'numeric', month: 'short' })}</div>
+      <div class="stats-line">${stats}</div>
+    </div>
   </div>`;
 }
 
@@ -76,7 +89,10 @@ function lastCard(a, settings, all) {
   const when = `${fmtDate(a.startTs, { weekday: 'long', day: 'numeric', month: 'short' })} · ${new Date(a.startTs).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
   const stat = (label, v) => `<div><div class="muted" style="font-size:.75rem">${label}</div><div class="num" style="font-size:1.15rem;font-weight:600">${v}</div></div>`;
   return `<div class="card list-item" data-id="${esc(a.id)}">
-    <div class="row" style="align-items:center;margin-bottom:12px"><span class="muted">Dernière séance · ${when}</span><span style="display:flex;align-items:center;gap:6px">${onStrava(a) ? STRAVA_ICON : ''}<span class="pill" style="white-space:nowrap">${TYPE_SHORT[a.runType] ?? SPORT_LABELS[a.sport]}</span></span></div>
+    <div style="display:flex;gap:11px;align-items:center;margin-bottom:12px">
+      <div class="typ" title="${esc(sportLabel(a))}">${typeIcon(a)}</div>
+      <div style="flex:1;min-width:0"><div class="row" style="align-items:center"><b>${shortLabel(a)}</b>${badges(a)}</div><div class="muted" style="font-size:.8rem">Dernière séance · ${when}</div></div>
+    </div>
     <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px">
       ${stat('Distance', fmtKm(a.distanceM, 2))}${stat('Allure', pace)}${stat('Durée', formatDuration(a.durationS))}${stat('FC moy.', a.avgHr ?? '–')}
     </div>
@@ -244,7 +260,8 @@ async function renderDetail(view, id) {
   view.innerHTML = `
     <a href="#courses" class="muted">← Toutes les séances</a>
     <div class="row" style="margin:12px 4px 8px;align-items:center">
-      <h2 style="margin:0">${sportLabel(a)} du ${fmtDate(a.startTs, { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
+      <div style="display:flex;gap:10px;align-items:center;min-width:0"><div class="typ">${typeIcon(a)}</div>
+        <div><h2 style="margin:0">${sportLabel(a)}</h2><div class="muted" style="font-size:.8rem;display:flex;gap:6px;align-items:center">${fmtDate(a.startTs, { weekday: 'long', day: 'numeric', month: 'long' })}${badges(a)}</div></div></div>
       <button type="button" class="secondary" id="editBtn" style="padding:8px 14px;font-size:.85rem">Corriger</button>
     </div>
     ${a.edited ? '<p class="muted" style="margin:0 4px 8px">Distance ou durée corrigée à la main.</p>' : ''}
