@@ -1,5 +1,5 @@
 // Écran Réglages : profil (pour la composition corporelle), FC max, objectifs.
-import { getSettings, putSettings, getStrava, disconnectStrava } from '../api.js';
+import { getSettings, putSettings, getStrava, disconnectStrava, getActivities } from '../api.js';
 import { fcMaxOf } from '../profile.js';
 import { esc, errorBox } from './dom.js';
 import { getThemePref, setThemePref } from '../theme.js';
@@ -85,7 +85,8 @@ async function stravaCard(box, s) {
 
 export async function render(view) {
   let s;
-  try { s = await getSettings(); } catch (e) { view.innerHTML = themeCard() + errorBox(e); bindTheme(view); return; }
+  let acts = [];
+  try { [s, acts] = await Promise.all([getSettings(), getActivities().catch(() => [])]); } catch (e) { view.innerHTML = themeCard() + errorBox(e); bindTheme(view); return; }
   const p = s.profile ?? {};
   const g = s.goals ?? {};
   view.innerHTML = `${themeCard()}
@@ -95,7 +96,7 @@ export async function render(view) {
       <label>Date de naissance</label><input id="b" type="date" value="${esc(p.birthDate ?? '')}">
       <label>Sexe</label><select id="sx"><option value="">–</option>
         <option value="M" ${p.sex === 'M' ? 'selected' : ''}>Homme</option><option value="F" ${p.sex === 'F' ? 'selected' : ''}>Femme</option></select>
-      <label>FC max (vide = 220 − âge, soit ${fcMaxOf({ profile: p })})</label><input id="fc" type="number" inputmode="numeric" min="120" max="230" value="${esc(s.fcMax ?? '')}">
+      <label>FC max (vide = la plus haute entre 220 − âge et ta FC max atteinte en séance, soit ${fcMaxOf({ profile: p }, new Date(), acts)})</label><input id="fc" type="number" inputmode="numeric" min="120" max="230" value="${esc(s.fcMax ?? '')}">
     </div>
     <div class="card">
       <h2 style="margin-top:0">Objectifs (course)</h2>

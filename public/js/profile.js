@@ -9,4 +9,11 @@ export function ageAt(birthDate, when = new Date()) {
 
 export const profileComplete = (s) => Boolean(s?.profile?.heightCm && s.profile.birthDate && s.profile.sex);
 
-export const fcMaxOf = (s, when = new Date()) => s?.fcMax ?? (s?.profile?.birthDate ? 220 - ageAt(s.profile.birthDate, when) : 190);
+// FC max : valeur saisie dans Réglages, sinon la plus haute entre 220 − âge et la FC max réellement atteinte
+// en séance (les valeurs au-delà de 220, souvent des erreurs du capteur, sont ignorées).
+export const fcMaxOf = (s, when = new Date(), activities = []) => {
+  if (s?.fcMax) return s.fcMax;
+  const formula = s?.profile?.birthDate ? 220 - ageAt(s.profile.birthDate, when) : 190;
+  const seen = Math.max(0, ...activities.map((a) => a?.maxHr ?? 0).filter((h) => h <= 220));
+  return Math.max(formula, seen);
+};

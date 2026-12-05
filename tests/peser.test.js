@@ -72,3 +72,12 @@ test('pesée fraîche : lecture instable puis stable avec impédance → ready',
   expect(d.state).toBe('ready');
   expect(d.reading.impedance).toBe(481);
 });
+
+test("fcMax : sans valeur saisie, la plus haute FC vraiment atteinte en séance l'emporte sur 220 − âge", () => {
+  const s = { profile: { birthDate: '1980-12-01' } };
+  const when = new Date('2026-12-01');
+  expect(fcMaxOf(s, when, [{ maxHr: 180 }, { maxHr: 171 }])).toBe(180);
+  expect(fcMaxOf(s, when, [{ maxHr: 160 }])).toBe(174); // jamais en dessous de la formule
+  expect(fcMaxOf(s, when, [{ maxHr: 240 }, { maxHr: 182 }])).toBe(182); // valeur aberrante du capteur ignorée
+  expect(fcMaxOf({ ...s, fcMax: 178 }, when, [{ maxHr: 190 }])).toBe(178); // la valeur saisie prime
+});

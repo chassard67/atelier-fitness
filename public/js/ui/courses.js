@@ -27,7 +27,7 @@ function line(a) {
   </div>`;
 }
 
-const ZONE_SHARES = (a, settings) => hrZones(a.track?.hrSamples ?? [], fcMaxOf(settings));
+const ZONE_SHARES = (a, settings, all = []) => hrZones(a.track?.hrSamples ?? [], fcMaxOf(settings, new Date(), all));
 
 
 function zonesBar(zones, { legend = false } = {}) {
@@ -63,18 +63,18 @@ function monthCard(activities, settings) {
     </div></div>`;
 }
 
-function lastCard(a, settings) {
+function lastCard(a, settings, all) {
   const pace = a.distanceM > 0 ? formatPace(a.durationS / (a.distanceM / 1000)).replace('/km', '') : '–';
   const bars = paceBarsSvg(a.splits ?? [], 220, 64);
   const when = `${fmtDate(a.startTs, { weekday: 'long', day: 'numeric', month: 'short' })} · ${new Date(a.startTs).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
   const stat = (label, v) => `<div><div class="muted" style="font-size:.75rem">${label}</div><div class="num" style="font-size:1.15rem;font-weight:600">${v}</div></div>`;
   return `<div class="card list-item" data-id="${esc(a.id)}">
     <div class="row" style="align-items:center;margin-bottom:12px"><span class="muted">Dernière séance · ${when}</span><span class="pill" style="white-space:nowrap">${ON_STRAVA.includes(String(a.stravaStatus).split(':')[0]) ? 'Strava ✓ · ' : ''}${a.sport === 'running' && a.indoor != null ? (a.indoor ? 'Tapis' : 'Extérieur') : SPORT_LABELS[a.sport]}</span></div>
-    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px">
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px">
       ${stat('Distance', fmtKm(a.distanceM, 2))}${stat('Allure', pace)}${stat('Durée', formatDuration(a.durationS))}${stat('FC moy.', a.avgHr ?? '–')}
     </div>
     ${bars ? `<div class="muted" style="font-size:.75rem;margin:12px 0 4px">Rythme au km</div>${bars}` : ''}
-    ${zonesBar(ZONE_SHARES(a, settings), { legend: true })}
+    ${ZONE_SHARES(a, settings, all).some(Boolean) ? '<div class="muted" style="font-size:.75rem;margin:12px 0 4px">Temps par zone de FC</div>' : ''}${zonesBar(ZONE_SHARES(a, settings, all), { legend: true })}
   </div>`;
 }
 
@@ -211,9 +211,10 @@ function bindEdit(view, a, rerender) {
 }
 
 async function renderDetail(view, id) {
-  let a; let settings;
-  try { [a, settings] = await Promise.all([getActivity(id), getSettings()]); } catch (e) { view.innerHTML = errorBox(e); return; }
-  const fcMax = fcMaxOf(settings);
+  let a; let settings; let all;
+  try { [a, settings, all] = await Promise.all([getActivity(id), getSettings(), getActivities().catch(() => [])]); } catch (e) { view.innerHTML = errorBox(e); return; }
+  const fcMax = fcMaxOf(settings, new Date(), all);
+  const fcSource = settings.fcMax ? 'saisie dans Réglages' : fcMax > fcMaxOf(settings) ? 'la plus haute FC atteinte dans tes séances' : '220 − ton âge';
   const zones = hrZones(a.track.hrSamples ?? [], fcMax);
   const zTotal = zones.reduce((x, y) => x + y, 0);
   const ranges = zoneRanges(fcMax);
@@ -243,7 +244,7 @@ async function renderDetail(view, id) {
     ${a.track.hrSamples?.length ? '<h2>Fréquence cardiaque</h2><div class="card"><div class="chart"><canvas id="hrChart"></canvas></div></div>' : ''}
     ${zTotal ? `<h2>Zones de FC</h2><div class="card">${zonesBar(zones)}
       <table><tr><th>Zone</th><th>Plage</th><th>Temps</th><th>%</th></tr>${zones.map((s, i) => `<tr><td><span class="sw" style="background:var(--z${i + 1})"></span>Z${i + 1} ${ZONE_LABELS[i]}</td><td>${ranges[i][0]}–${ranges[i][1]}</td><td>${formatDuration(s)}</td><td>${Math.round((s / zTotal) * 100)} %</td></tr>`).join('')}</table>
-      <p class="muted" style="margin:8px 0 0">Plages calculées sur une FC max de ${fcMax} bpm (modifiable dans Réglages).</p></div>` : ''}
+      <p class="muted" style="margin:8px 0 0">Plages calculées sur une FC max de ${fcMax} bpm (${fcSource}). Tu peux la fixer dans Réglages, par exemple après un test d'effort.</p></div>` : ''}
     ${hasAlt ? '<h2>Dénivelé</h2><div class="card"><div class="chart"><canvas id="altChart"></canvas></div></div>' : ''}
     ${a.splits.length ? `<h2>Temps au km</h2><div class="card">${paceBarsSvg(a.splits, 320, 70)}<table style="margin-top:8px"><tr><th>Km</th><th>Temps</th><th>FC</th></tr>
       ${a.splits.map((s) => `<tr><td>${s.km}</td><td>${formatPace(s.durationS).replace('/km', '')}</td><td>${s.avgHr ?? '–'}</td></tr>`).join('')}</table></div>` : ''}`;
@@ -269,7 +270,7 @@ export async function render(view, [id] = []) {
     getSettings().catch(() => ({})), getWeights().catch(() => []), getActivity(sorted[0].id).catch(() => sorted[0])]);
   const runs = sorted.slice(1).filter((a) => a.sport === 'running');
   const others = sorted.slice(1).filter((a) => a.sport !== 'running');
-  view.innerHTML = `${monthCard(list, settings)}${lastCard(last, settings)}${bodyTiles(weights)}
+  view.innerHTML = `${monthCard(list, settings)}${lastCard(last, settings, list)}${bodyTiles(weights)}
     ${runs.length ? `<h2>Courses précédentes</h2>${runs.map(line).join('')}` : ''}
     ${others.length ? `<h2>Autres activités</h2>${others.map(line).join('')}` : ''}`;
   for (const el of view.querySelectorAll('[data-id]')) el.addEventListener('click', () => { location.hash = `courses/${el.dataset.id}`; });
