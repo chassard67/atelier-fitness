@@ -8,6 +8,8 @@ const TREAD = '<path d="M9 4a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M3 14l4 1l.
 const TREK = '<path d="M10 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M7 21l2 -4"/><path d="M13 21v-4l-3 -3l1 -6l3 4l3 2"/><path d="M10 14l-1.827 -1.218a2 2 0 0 1 -.831 -2.15l.28 -1.117a2 2 0 0 1 1.939 -1.515h1.439l4 1l3 -2"/><path d="M17 12v9"/><path d="M16 20h2"/>';
 const TREAD_BASE = '<path d="M21 22a1 1 0 0 0 -1 -1h-16a1 1 0 0 0 -1 1"/><path d="M18 21l1 -11l2 -1"/>';
 const WALK = '<path d="M11 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M7 21l3 -4"/><path d="M16 21l-2 -4l-3 -3l1 -6"/><path d="M6 12l2 -3l4 -1l3 3l3 1"/>';
+// Soleil (dessin maison) ajouté au coureur pour la course en extérieur.
+const SUN = '<g class="sun" stroke-width="1.5"><circle cx="4" cy="4" r="2.4"/><path d="M7.70 4.00L8.60 4.00"/><path d="M6.62 6.62L7.25 7.25"/><path d="M4.00 7.70L4.00 8.60"/><path d="M1.38 6.62L0.75 7.25"/><path d="M0.30 4.00L-0.60 4.00"/><path d="M1.38 1.38L0.75 0.75"/><path d="M4.00 0.30L4.00 -0.60"/><path d="M6.62 1.38L7.25 0.75"/></g>';
 const BIKE = '<path d="M2 18a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/><path d="M16 18a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/><path d="M12 19v-4l-3 -3l5 -4l2 3h3"/><path d="M13.007 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/>';
 const ACTIVITY = '<path d="M3 12h4l3 8l4 -16l3 8h4"/>';
 
@@ -17,6 +19,7 @@ export function typeIcon(a) {
     // Pente : on y marche → silhouette qui marche, droite, sur un tapis incliné.
     if (a.runType === 'incline') return svg(`<g transform="rotate(-22 3 22)">${TREAD_BASE}</g><g transform="translate(-1 2.2) scale(.76)">${WALK}</g>`, { vb: '-3 -2 28 28' });
     if (a.runType === 'treadmill') return svg(TREAD);
+    if (a.runType === 'outdoor') return svg(`<g transform="translate(3 3) scale(.82)">${RUN}</g>${SUN}`);
     return svg(RUN);
   }
   if (a.sport === 'walking') return svg(TREK);

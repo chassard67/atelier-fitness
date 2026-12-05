@@ -28,20 +28,19 @@ function sportLabel(a) {
 
 const ZONE_LABELS = ['Récup', 'Endurance', 'Tempo', 'Seuil', 'Max'];
 
-// Ligne de séance sur 3 lignes : distance + GPS/Strava · type et date · durée, allure, FC, D+.
+// Ligne de séance sur 3 lignes, en colonnes alignées d'une séance à l'autre :
+// distance + GPS/Strava · type | date | durée · allure | FC | D+.
 function line(a) {
   const pace = a.distanceM > 0 ? formatPace(a.durationS / (a.distanceM / 1000)).replace('/km', '') : null;
-  const stats = [
-    pace ? statItem(ICON.pace, pace) : '',
-    a.avgHr ? statItem(ICON.heart, `${a.avgHr}${a.maxHr ? `/${a.maxHr}` : ''}`) : '',
-    a.ascentM ? statItem(ICON.dplus, `${Math.round(a.ascentM)} m`) : '',
-  ].join('');
+  const cell = (html, cls = '') => `<span class="${cls}">${html}</span>`;
   return `<div class="card list-item act" data-id="${esc(a.id)}">
     <div class="typ" title="${esc(sportLabel(a))}">${typeIcon(a)}</div>
     <div class="act-body">
       <div class="row" style="align-items:center"><b class="num" style="font-size:1.15rem">${fmtKm(a.distanceM)}</b>${badges(a)}</div>
-      <div class="muted" style="font-size:.8rem;display:flex;gap:6px;align-items:center;flex-wrap:wrap">${shortLabel(a)} · ${fmtDate(a.startTs, { weekday: 'short', day: 'numeric', month: 'short' })}${statItem(ICON.time, formatDuration(a.durationS))}</div>
-      <div class="stats-line">${stats}</div>
+      <div class="agrid">
+        ${cell(shortLabel(a), 'muted')}${cell(fmtDate(a.startTs, { weekday: 'short', day: 'numeric', month: 'short' }), 'muted')}${cell(statItem(ICON.time, formatDuration(a.durationS)))}
+        ${cell(pace ? statItem(ICON.pace, pace) : '')}${cell(a.avgHr ? statItem(ICON.heart, `${a.avgHr}${a.maxHr ? `/${a.maxHr}` : ''}`) : '')}${cell(a.ascentM ? statItem(ICON.dplus, `${Math.round(a.ascentM)} m`) : '')}
+      </div>
     </div>
   </div>`;
 }
