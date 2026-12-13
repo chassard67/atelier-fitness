@@ -22,6 +22,10 @@ if (splash && document.documentElement.classList.contains('no-splash')) {
   applyTheme(getThemePref());
 }
 watchSystemTheme();
+// Hauteur de l'en-tête fixe : les barres collées (filtres de l'Historique) se placent juste dessous.
+const header = document.querySelector('header');
+const setHdr = () => document.documentElement.style.setProperty('--hdr', `${header.offsetHeight}px`);
+if (header) { setHdr(); if ('ResizeObserver' in window) new ResizeObserver(setHdr).observe(header); }
 document.getElementById('today').textContent = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
 // Pastille sur le bouton + : nombre de fichiers reçus en attente d'import.

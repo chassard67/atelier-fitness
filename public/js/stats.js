@@ -198,3 +198,28 @@ export function monthGrid(activities, year, month, { sports = ['running'] } = {}
   while (cells.length % 7) cells.push(null);
   return Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
 }
+
+// Sorties de `sessionKm` km qu'il faut encore pour finir l'objectif du mois, avec au plus
+// une sortie tous les 2 jours (un jour de repos entre deux). Plusieurs séances le même jour = un jour couru.
+// status : done (atteint), ok (de la marge), tight (aucune marge), late (impossible à 5 km par sortie).
+export function runPlan({ missingKm, runTimes, end, now = new Date(), sessionKm = 5 }) {
+  const DAY = 864e5;
+  const dayOf = (t) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+  const today = dayOf(now);
+  const lastDay = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1);
+  const needed = missingKm > 0 ? Math.ceil(Math.round(missingKm * 10) / 10 / sessionKm) : 0;
+  const past = runTimes.filter((t) => t <= now.getTime());
+  const lastRun = past.length ? dayOf(Math.max(...past)) : null;
+  let next = today;
+  if (lastRun) {
+    const afterRest = new Date(lastRun.getFullYear(), lastRun.getMonth(), lastRun.getDate() + 2);
+    if (afterRest > next) next = afterRest;
+  }
+  const possible = next > lastDay ? 0 : Math.floor(Math.round((lastDay - next) / DAY) / 2) + 1;
+  let status = 'ok';
+  if (!needed) status = 'done';
+  else if (needed > possible) status = 'late';
+  else if (needed === possible) status = 'tight';
+  const kmPerRun = possible ? Math.round((missingKm / possible) * 10) / 10 : null;
+  return { needed, possible, next, status, kmPerRun, sessionKm };
+}

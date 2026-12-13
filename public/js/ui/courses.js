@@ -1,10 +1,11 @@
 // Écran Courses : liste des séances et détail (carte, temps au km, zones de FC).
 import { getActivities, getActivity, getSettings, getWeights, getStrava, sendToStrava, markStravaManual, patchActivity } from '../api.js';
-import { formatDuration, formatPace, hrZones, goalProgress, parsePace, parseDuration, zoneRanges, paceBarsSvg } from '../stats.js';
+import { formatDuration, formatPace, hrZones, goalProgress, runPlan, parsePace, parseDuration, zoneRanges, paceBarsSvg } from '../stats.js';
 import { fcMaxOf } from '../profile.js';
 import { esc, fmtDate, fmtKm, fmtNum, SPORT_LABELS, errorBox, loadScript, loadCss, cssVar } from './dom.js';
 import { hrChart, elevationChart } from './charts.js';
 import { typeIcon, typeClass, ICON, kindOf, KIND_LABELS } from './icons.js';
+import { planHtml } from './objectifs.js';
 
 const ON_STRAVA = ['sent', 'duplicate', 'manual'];
 
@@ -72,13 +73,19 @@ function monthCard(activities, settings) {
   const inMonth = activities.filter((a) => a.sport === 'running' && new Date(a.startTs).getMonth() === now.getMonth() && new Date(a.startTs).getFullYear() === now.getFullYear());
   const dur = inMonth.reduce((t, a) => t + a.durationS, 0);
   const dplus = inMonth.reduce((t, a) => t + (a.ascentM ?? 0), 0);
+  const p = g.targetKm ? runPlan({ missingKm: g.targetKm - g.doneKm, runTimes: activities.filter((a) => a.sport === 'running').map((a) => a.startTs),
+    end: new Date(now.getFullYear(), now.getMonth() + 1, 1), now }) : null;
+  // Alerte sous l'anneau si retard ou aucune marge ; sinon une ligne discrète dans la carte.
+  const plan = p && (p.status === 'late' || p.status === 'tight') ? planHtml(p) : '';
+  const planLine = p && p.status === 'ok' ? planHtml(p, { compact: true }) : '';
   return `<div class="card hero">${ring(g.pct)}
     <div style="display:flex;flex-direction:column;gap:4px;min-width:0">
       <div class="muted">En ${now.toLocaleDateString('fr-FR', { month: 'long' })}</div>
       <div class="num" style="font-size:2.3rem;line-height:1">${fmtNum(g.doneKm)}${g.targetKm ? ` <span class="muted" style="font-size:1rem">/ ${fmtNum(g.targetKm, 0)} km</span>` : ' <span class="muted" style="font-size:1rem">km</span>'}</div>
       <div class="soft">${inMonth.length ? `${inMonth.length} sortie${inMonth.length > 1 ? 's' : ''} · ${formatDuration(dur)}${dplus ? ` · D+ ${Math.round(dplus)} m` : ''}` : 'Aucune sortie ce mois-ci'}</div>
+      ${planLine}
       ${g.targetKm ? '' : '<a href="#reglages" class="muted">Fixer un objectif</a>'}
-    </div></div>`;
+    </div></div>${plan}`;
 }
 
 function lastCard(a, settings, all) {

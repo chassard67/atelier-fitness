@@ -186,3 +186,41 @@ describe('régularité avec randos', () => {
     expect(y.cells.find((c) => c.date === '2025-09-02').km).toBe(17.3);
   });
 });
+
+import { runPlan } from '../public/js/stats.js';
+
+describe('runPlan : sorties de 5 km pour finir le mois, une tous les 2 jours max', () => {
+  const run = (y, m, day, h = 12) => new Date(y, m, day, h).getTime();
+  const end = new Date(2026, 11, 1);
+
+  test('couru aujourd\'hui : prochaine sortie après-demain, jours restants comptés un sur deux', () => {
+    // 13/11 couru → 15, 17, …, 29 = 8 sorties possibles ; 22 km restants → 5 sorties de 5 km
+    const p = runPlan({ missingKm: 22, runTimes: [run(2026, 10, 13, 9), run(2026, 10, 13, 10)], end, now: new Date(2026, 10, 13, 14) });
+    expect(p).toMatchObject({ needed: 5, possible: 8, status: 'ok' });
+    expect(p.next).toEqual(new Date(2026, 10, 15));
+  });
+
+  test('pas couru hier ni aujourd\'hui : aujourd\'hui compte', () => {
+    const p = runPlan({ missingKm: 5, runTimes: [run(2026, 10, 10)], end, now: new Date(2026, 10, 28, 8) });
+    // 28 et 30 → 2 possibles
+    expect(p).toMatchObject({ needed: 1, possible: 2, status: 'ok' });
+    expect(p.next).toEqual(new Date(2026, 10, 28));
+  });
+
+  test('couru hier : prochaine sortie demain', () => {
+    // couru le 27 → seul le 29 reste (le 31 n'existe pas en novembre) : 1 sortie pile, aucune marge
+    const p = runPlan({ missingKm: 5, runTimes: [run(2026, 10, 27)], end, now: new Date(2026, 10, 28, 8) });
+    expect(p).toMatchObject({ needed: 1, possible: 1, status: 'tight' });
+    expect(p.next).toEqual(new Date(2026, 10, 29));
+  });
+
+  test('plus assez de jours : très en retard, avec les km à faire par sortie', () => {
+    const p = runPlan({ missingKm: 30, runTimes: [], end, now: new Date(2026, 10, 26, 8) });
+    // 26, 28, 30 → 3 possibles pour 6 nécessaires
+    expect(p).toMatchObject({ needed: 6, possible: 3, status: 'late', kmPerRun: 10 });
+  });
+
+  test('objectif atteint : rien à planifier', () => {
+    expect(runPlan({ missingKm: 0, runTimes: [], end, now: new Date(2026, 10, 26) }).status).toBe('done');
+  });
+});

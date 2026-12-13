@@ -101,7 +101,13 @@ export async function render(view, [sel] = []) {
   const title = isMonth ? cap(from.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })) : String(year);
   const curMonthKey = `${year}-${pad(isMonth ? month + 1 : (year === now.getFullYear() ? now.getMonth() + 1 : 12))}`;
 
+  const EMPTY = { tout: 'Aucune séance', course: 'Aucune course', rando: 'Aucune rando' };
+  const hidden = filter === 'tout' ? 0 : activities.filter((a) => FILTERS.tout.includes(a.sport) && !sports.includes(a.sport) && inPeriod(a.startTs)).length;
+  const emptyMsg = `<div class="card muted">${EMPTY[filter]} ${isMonth ? 'ce mois-ci' : 'cette année'}.${hidden
+    ? ` ${hidden} séance${hidden > 1 ? 's' : ''} masquée${hidden > 1 ? 's' : ''} par le filtre « ${filter === 'course' ? 'Course' : 'Rando'} ». <button type="button" class="linkbtn" data-filter="tout">Tout afficher</button>` : ''}</div>`;
+
   view.innerHTML = `
+    <div class="stickybar">
     <div class="seg" style="margin-bottom:8px" role="group" aria-label="Activités">
       ${Object.entries({ tout: 'Tout', course: 'Course', rando: 'Rando' }).map(([k, l]) => `<button type="button" data-filter="${k}" aria-pressed="${filter === k}">${l}</button>`).join('')}
     </div>
@@ -109,16 +115,18 @@ export async function render(view, [sel] = []) {
       <button type="button" data-go="${year}" aria-pressed="${!isMonth}">Année</button>
       <button type="button" data-go="${curMonthKey}" aria-pressed="${isMonth}">Mois</button>
     </div>
+    </div>
     <div class="monthnav">
       <a class="navbtn" href="#historique/${prevKey}" aria-label="Période précédente">‹</a>
       <b>${title}</b>
       ${hasNext ? `<a class="navbtn" href="#historique/${nextKey}" aria-label="Période suivante">›</a>` : '<span class="navbtn" aria-hidden="true"></span>'}
     </div>
     <div class="card">${periodSummary(runsP)}</div>
+    ${!isMonth && !runsP.length && hidden ? emptyMsg : ''}
     ${isMonth ? `
       <h2>Calendrier</h2><div class="card">${monthCalendar(activities, year, month, sports)}</div>
       <h2>Séances du mois</h2>
-      ${runsP.length ? runsP.map(activityLine).join('') : '<div class="card muted">Aucune séance ce mois-ci.</div>'}
+      ${runsP.length ? runsP.map(activityLine).join('') : emptyMsg}
     ` : `
       <h2>Km par mois</h2><div class="card">${monthBars(tf.byMonth, year)}</div>
       <h2>Régularité</h2><div class="card">${yearHeatmap(activities, year, sports)}</div>
