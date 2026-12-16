@@ -99,30 +99,36 @@ export async function listActivities(env) {
   return json(results.map(toApi));
 }
 
-// Correction manuelle : distance, durée (donc l'allure) et type de course (extérieur / tapis / pente en %).
+// Correction manuelle : sport (séance mal reconnue par la montre), distance, durée (donc l'allure)
+// et type de course (extérieur / tapis / pente en %).
 export async function patchActivity(request, env, id) {
   let p;
   try { p = await request.json(); } catch { return badRequest('JSON attendu'); }
-  const allowed = ['distanceM', 'durationS', 'runType', 'inclinePct'];
+  const allowed = ['sport', 'distanceM', 'durationS', 'runType', 'inclinePct'];
   if (!p || typeof p !== 'object' || !Object.keys(p).length || Object.keys(p).some((k) => !allowed.includes(k))) {
-    return badRequest('seuls la distance, la durée et le type de course se corrigent');
+    return badRequest('seuls le sport, la distance, la durée et le type de course se corrigent');
   }
+  if ('sport' in p && !SPORTS.includes(p.sport)) return badRequest('sport invalide');
   if ('distanceM' in p && !(isNum(p.distanceM) && p.distanceM > 0 && p.distanceM < 1e6)) return badRequest('distance invalide');
   if ('durationS' in p && !(isNum(p.durationS) && p.durationS > 0 && p.durationS < 864e3)) return badRequest('durée invalide');
   if ('runType' in p && !RUN_TYPES.includes(p.runType)) return badRequest('type de course invalide');
   if (p.runType === 'incline' && !(isNum(p.inclinePct) && p.inclinePct > 0 && p.inclinePct <= 40)) return badRequest('pente invalide (en %, entre 0 et 40)');
   const row = await env.DB.prepare('SELECT * FROM activities WHERE id = ?').bind(id).first();
   if (!row) return notFound();
+  const sport = p.sport ?? row.sport;
+  if (p.runType && sport !== 'running') return badRequest('le type de course ne concerne que la course');
   if (row.has_gps === 1 && p.runType && p.runType !== 'outdoor') return badRequest('séance avec GPS : course en extérieur');
 
   const dist = p.distanceM ?? row.distance_m;
   let indoor = row.indoor; let incline = row.incline_pct; let ascent = row.ascent_m;
+  // Plus une course : la pente de tapis et le D+ qui en découlait ne veulent plus rien dire.
+  if (sport !== 'running' && incline != null) { incline = null; ascent = null; }
   if (p.runType === 'outdoor') { indoor = 0; incline = null; }
   if (p.runType === 'treadmill') { indoor = 1; incline = null; if (row.incline_pct != null) ascent = null; }
   if (p.runType === 'incline') { indoor = 1; incline = p.inclinePct; }
   if (incline != null) ascent = Math.round(dist * incline / 100); // D+ = distance × pente
-  await env.DB.prepare('UPDATE activities SET distance_m = ?, duration_s = ?, indoor = ?, incline_pct = ?, ascent_m = ?, edited = 1 WHERE id = ?')
-    .bind(dist, p.durationS ?? row.duration_s, indoor, incline, ascent, id).run();
+  await env.DB.prepare('UPDATE activities SET sport = ?, distance_m = ?, duration_s = ?, indoor = ?, incline_pct = ?, ascent_m = ?, edited = 1 WHERE id = ?')
+    .bind(sport, dist, p.durationS ?? row.duration_s, indoor, incline, ascent, id).run();
   return json(toApi(await env.DB.prepare('SELECT * FROM activities WHERE id = ?').bind(id).first()));
 }
 

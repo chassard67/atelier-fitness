@@ -203,24 +203,36 @@ function editForm(a) {
   const paceS = a.distanceM > 0 ? a.durationS / (a.distanceM / 1000) : null;
   return `<div class="card" id="editBox">
     <h2 style="margin-top:0">Corriger la séance</h2>
+    <p class="muted" style="margin-top:0">La montre s'est trompée de sport ? Change-le ici.</p>
     <p class="muted" style="margin-top:0">Modifie la distance ou l'allure : l'autre est recalculée avec la durée. Modifier la durée garde la distance.</p>
     <label for="eDist">Distance (km)</label><input id="eDist" inputmode="decimal" value="${fmtNum(a.distanceM / 1000, 2)}">
     <label for="ePace">Allure (min:s par km)</label><input id="ePace" inputmode="text" value="${paceS ? formatPace(paceS).replace('/km', '') : ''}">
     <label for="eDur">Durée (h:mm:ss)</label><input id="eDur" inputmode="text" value="${formatDuration(a.durationS)}">
-    ${a.sport !== 'running' ? '' : a.hasGps ? '<label>Type de course</label><p class="soft" style="margin:0">Extérieur (séance avec GPS).</p>' : `<label>Type de course</label>
-      <div class="seg" role="group" aria-label="Type de course">${['outdoor', 'treadmill', 'incline'].map((t) => `<button type="button" data-type="${t}" aria-pressed="${a.runType === t}">${TYPE_SHORT[t]}</button>`).join('')}</div>
+    <label>Sport</label>
+    <div class="seg" style="grid-template-columns:repeat(4,1fr)" role="group" aria-label="Sport">${Object.entries(SPORT_LABELS).map(([k, l]) => `<button type="button" data-sport="${k}" aria-pressed="${a.sport === k}">${l}</button>`).join('')}</div>
+    <div id="runTypeRow" ${a.sport === 'running' ? '' : 'hidden'}>
+    ${a.hasGps ? '<label>Type de course</label><p class="soft" style="margin:0">Extérieur (séance avec GPS).</p>' : `<label>Type de course</label>
+      <div class="seg" role="group" aria-label="Type de course">${['outdoor', 'treadmill', 'incline'].map((t) => `<button type="button" data-type="${t}" aria-pressed="${(a.runType ?? (a.hasGps ? 'outdoor' : 'treadmill')) === t}">${TYPE_SHORT[t]}</button>`).join('')}</div>
       <div id="inclineRow" ${a.runType === 'incline' ? '' : 'hidden'}><label for="eIncl">Pente du tapis (%)</label><input id="eIncl" inputmode="decimal" value="${a.inclinePct != null ? fmtNum(a.inclinePct, a.inclinePct % 1 ? 1 : 0) : '15'}">
       <p class="muted" style="margin:4px 2px 0">Le D+ est calculé : distance × pente.</p></div>`}
+    </div>
     <div class="actions"><button type="button" id="eSave">Enregistrer</button><button type="button" class="secondary" id="eCancel">Annuler</button></div>
     <div id="eOut"></div>
-    <p class="muted" style="margin-bottom:0">Le fichier envoyé sur Strava reste celui de la montre : corrige aussi la distance sur Strava si besoin.</p>
+    <p class="muted" style="margin-bottom:0">Le fichier envoyé sur Strava reste celui de la montre : corrige aussi le sport ou la distance sur Strava si besoin.</p>
   </div>`;
 }
 
 function bindEdit(view, a, rerender) {
   const $ = (sel) => view.querySelector(sel);
   const num = (v) => Number(String(v).replace(',', '.'));
-  let dur = a.durationS; let type = a.runType;
+  let dur = a.durationS; let type = a.runType ?? (a.hasGps ? 'outdoor' : 'treadmill'); let sport = a.sport;
+  for (const b of view.querySelectorAll('[data-sport]')) {
+    b.onclick = () => {
+      sport = b.dataset.sport;
+      for (const o of view.querySelectorAll('[data-sport]')) o.setAttribute('aria-pressed', String(o === b));
+      $('#runTypeRow').hidden = sport !== 'running';
+    };
+  }
   $('#eDist').oninput = () => { const km = num($('#eDist').value); if (km > 0) $('#ePace').value = formatPace(dur / km).replace('/km', ''); };
   $('#ePace').oninput = () => { const p = parsePace($('#ePace').value); if (p) $('#eDist').value = fmtNum(dur / p, 2); };
   $('#eDur').oninput = () => { const d = parseDuration($('#eDur').value); const km = num($('#eDist').value); if (d) { dur = d; if (km > 0) $('#ePace').value = formatPace(d / km).replace('/km', ''); } };
@@ -238,10 +250,11 @@ function bindEdit(view, a, rerender) {
     const patch = {};
     if (Math.abs(km * 1000 - a.distanceM) >= 1) patch.distanceM = Math.round(km * 1000);
     if (d !== Math.round(a.durationS)) patch.durationS = d;
-    if (type && !a.hasGps) {
+    if (sport !== a.sport) patch.sport = sport;
+    if (sport === 'running' && type && !a.hasGps) {
       const pct = num($('#eIncl')?.value ?? '');
       if (type === 'incline' && !(pct > 0 && pct <= 40)) { $('#eOut').innerHTML = '<div class="msg bad">Pente invalide (en %, entre 0 et 40).</div>'; return; }
-      if (type !== a.runType || (type === 'incline' && pct !== a.inclinePct)) {
+      if (type !== a.runType || sport !== a.sport || (type === 'incline' && pct !== a.inclinePct)) {
         patch.runType = type;
         if (type === 'incline') patch.inclinePct = pct;
       }
@@ -269,7 +282,7 @@ async function renderDetail(view, id) {
         <div><h2 style="margin:0">${sportLabel(a)}</h2><div class="muted" style="font-size:.8rem;display:flex;gap:6px;align-items:center">${fmtDate(a.startTs, { weekday: 'long', day: 'numeric', month: 'long' })}${badges(a)}</div></div></div>
       <button type="button" class="secondary" id="editBtn" style="padding:8px 14px;font-size:.85rem">Corriger</button>
     </div>
-    ${a.edited ? '<p class="muted" style="margin:0 4px 8px">Distance ou durée corrigée à la main.</p>' : ''}
+    ${a.edited ? '<p class="muted" style="margin:0 4px 8px">Séance corrigée à la main.</p>' : ''}
     <div id="editSlot"></div>
     <div class="card grid">
       <div class="stat">Distance<b>${fmtKm(a.distanceM, 2)}</b></div>

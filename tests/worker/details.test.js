@@ -96,11 +96,33 @@ describe('correction d\'une séance', () => {
     expect(a).toMatchObject({ runType: 'incline', inclinePct: 15, ascentM: 150 });
   });
 
+  test('sport mal reconnu : marche → course (en extérieur), sans GPS', async () => {
+    const id = await post({ sport: 'walking', hasGps: false }, { points: [], hrSamples: [] });
+    const a = await (await call('PATCH', `/api/activities/${id}`, { json: { sport: 'running', runType: 'outdoor' } })).json();
+    expect(a).toMatchObject({ sport: 'running', runType: 'outdoor', indoor: false, edited: true });
+  });
+
+  test('autre → course sans type précisé : tapis par défaut ; puis retour en marche : plus de pente', async () => {
+    const id = await post({ sport: 'other', hasGps: false }, { points: [], hrSamples: [] });
+    let a = await (await call('PATCH', `/api/activities/${id}`, { json: { sport: 'running' } })).json();
+    expect(a).toMatchObject({ sport: 'running', runType: 'treadmill' });
+    a = await (await call('PATCH', `/api/activities/${id}`, { json: { runType: 'incline', inclinePct: 10 } })).json();
+    expect(a).toMatchObject({ runType: 'incline', ascentM: 500 });
+    a = await (await call('PATCH', `/api/activities/${id}`, { json: { sport: 'walking' } })).json();
+    expect(a).toMatchObject({ sport: 'walking', runType: null, inclinePct: null, ascentM: null });
+  });
+
+  test('type de course seulement pour une course', async () => {
+    const id = await post({ sport: 'walking', hasGps: false }, { points: [], hrSamples: [] });
+    expect((await call('PATCH', `/api/activities/${id}`, { json: { runType: 'treadmill' } })).status).toBe(400);
+  });
+
   test('valeurs absurdes ou champs non modifiables → 400 ; inconnue → 404', async () => {
     const id = await post();
     expect((await call('PATCH', `/api/activities/${id}`, { json: { distanceM: -1 } })).status).toBe(400);
     expect((await call('PATCH', `/api/activities/${id}`, { json: { durationS: 0 } })).status).toBe(400);
-    expect((await call('PATCH', `/api/activities/${id}`, { json: { sport: 'cycling' } })).status).toBe(400);
+    expect((await call('PATCH', `/api/activities/${id}`, { json: { sport: 'natation' } })).status).toBe(400);
+    expect((await call('PATCH', `/api/activities/${id}`, { json: { startTs: 0 } })).status).toBe(400);
     expect((await call('PATCH', '/api/activities/nope', { json: { distanceM: 10 } })).status).toBe(404);
   });
 });
